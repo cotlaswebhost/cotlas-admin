@@ -661,6 +661,13 @@ class Cotlas_Admin_Tools {
 			}
 		}
 
+		// Never block the login flow. The custom auth pages are ordinary
+		// frontend pages, so locking them would strand a logged-out admin (for
+		// example after a session timeout) with no way back in.
+		if ( $this->is_auth_page_request() ) {
+			return;
+		}
+
 		// Show the maintenance page.
 		$message = get_option(
 			'cotlas_maintenance_message',
@@ -691,6 +698,37 @@ class Cotlas_Admin_Tools {
 </html>
 		<?php
 		exit;
+	}
+
+	/**
+	 * Whether the current request is part of the login flow.
+	 *
+	 * Covers the custom auth pages (login, register, reset-password) and the
+	 * core wp-login.php endpoints, so maintenance mode never locks users out.
+	 *
+	 * @return bool
+	 */
+	private function is_auth_page_request() {
+		if ( isset( $_SERVER['REQUEST_URI'] ) ) {
+			$path = (string) wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH );
+			if ( '' !== $path && false !== strpos( $path, 'wp-login.php' ) ) {
+				return true;
+			}
+		}
+
+		$slugs = array(
+			get_option( 'cotlas_auth_login_slug' ) ?: 'login',
+			get_option( 'cotlas_auth_register_slug' ) ?: 'register',
+			get_option( 'cotlas_auth_forgot_slug' ) ?: 'reset-password',
+		);
+
+		foreach ( array_unique( $slugs ) as $slug ) {
+			if ( '' !== $slug && ( is_page( $slug ) || is_page( $slug . '/' ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/* ── Admin bar indicator ─────────────────────────────────────────────── */
