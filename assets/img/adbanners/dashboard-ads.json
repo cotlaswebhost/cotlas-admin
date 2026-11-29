@@ -1,0 +1,25 @@
+{
+  "ads": [
+    {
+      "id": "ad1",
+      "title": "We create your online presence",
+      "url": "https://cotlas.net",
+      "image": "website-designing-banner.webp",
+      "note": "Latest offers from cotlas web solution"
+    },
+    {
+      "id": "ad2",
+      "title": "Grow your business online",
+      "url": "https://cotlas.net",
+      "image": "website-designing-banner.webp",
+      "note": "Web design, SEO and hosting for growing brands"
+    },
+    {
+      "id": "ad3",
+      "title": "Need a website that converts?",
+      "url": "https://cotlas.net/contact-us",
+      "image": "website-designing-banner.webp",
+      "note": "Talk to our team for a free consultation"
+    }
+  ]
+}

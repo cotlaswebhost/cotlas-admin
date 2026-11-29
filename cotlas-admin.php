@@ -3,7 +3,7 @@
  * Plugin Name: Cotlas Admin
  * Plugin URI:  https://cotlas.net
  * Description: Core admin customizations, security hardening, site settings, shortcodes, and utility features for Cotlas client sites.
- * Version:     3.1.6
+ * Version:     3.1.7
  * Author:      Vinay Shukla
  * Author URI:  https://cotlas.net
  * License:     Proprietary
@@ -175,6 +175,8 @@ function cotlas_admin_activate_seed_toggle_defaults() {
 		// Whitelabel toggles.
 		'cotlas_whitelabel_login_branding'             => 1,
 		'cotlas_whitelabel_dashboard_ad'               => 1,
+		'cotlas_whitelabel_hide_dashboard_ad'          => 0,
+		'cotlas_whitelabel_hide_dashboard_feed'        => 0,
 		'cotlas_whitelabel_hide_sidebar_logo'          => 0,
 
 		// Social share box toggles.

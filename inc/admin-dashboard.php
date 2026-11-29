@@ -1451,18 +1451,15 @@ function cotlas_activate_default_site_asset_item($type, $item) {
  * cotlas_register_dashboard_ad_widget.
  */
 function cotlas_register_dashboard_ad_widget() {
-    if (!get_option('cotlas_whitelabel_dashboard_ad', 1)) {
+    if (!cotlas_whitelabel_ad_widget_visible()) {
         return;
     }
 
-    $title = get_option('cotlas_whitelabel_ad_title', '');
-    if ('' === trim((string) $title)) {
-        $title = __('We create your online presence', 'cotlas-news');
-    }
+    $content = cotlas_whitelabel_ad_content();
 
     wp_add_dashboard_widget(
         'cotlas_dashboard_ad_widget',
-        $title,
+        $content['title'],
         'cotlas_render_dashboard_ad_widget'
     );
 }
@@ -1471,28 +1468,18 @@ function cotlas_register_dashboard_ad_widget() {
  * cotlas_render_dashboard_ad_widget.
  */
 function cotlas_render_dashboard_ad_widget() {
-    $banner_link = get_option('cotlas_whitelabel_ad_link', '');
-    if ('' === trim((string) $banner_link)) {
-        $banner_link = 'https://cotlas.net';
-    }
-
-    $banner_image = cotlas_whitelabel_image('cotlas_whitelabel_ad_image', 'website-designing-banner.webp');
-
-    $note = get_option('cotlas_whitelabel_ad_note', '');
-    if ('' === trim((string) $note)) {
-        $note = __('Latest offers from cotlas web solution', 'cotlas-news');
-    }
+    $content = cotlas_whitelabel_ad_content();
     ?>
     <div class="cotlas-dashboard-ad-widget">
-        <a class="cotlas-dashboard-ad-link" href="<?php echo esc_url($banner_link); ?>" target="_blank" rel="noopener noreferrer sponsored">
+        <a class="cotlas-dashboard-ad-link" href="<?php echo esc_url($content['link']); ?>" target="_blank" rel="noopener noreferrer sponsored">
             <img
                 class="cotlas-dashboard-ad-slide is-active"
-                src="<?php echo esc_url($banner_image); ?>"
+                src="<?php echo esc_url($content['image']); ?>"
                 alt="<?php esc_attr_e('Promotional banner', 'cotlas-news'); ?>"
                 data-index="0"
             />
         </a>
-        <p class="cotlas-dashboard-ad-note"><?php echo esc_html($note); ?></p>
+        <p class="cotlas-dashboard-ad-note"><?php echo esc_html($content['note']); ?></p>
     </div>
     <style>
         .cotlas-dashboard-ad-widget {
@@ -1531,6 +1518,10 @@ function cotlas_render_dashboard_ad_widget() {
  * cotlas_register_dashboard_feed_widget.
  */
 function cotlas_register_dashboard_feed_widget() {
+    if (get_option('cotlas_whitelabel_hide_dashboard_feed', 0)) {
+        return;
+    }
+
     wp_add_dashboard_widget(
         'cotlas_dashboard_feed_widget',
         __('Latest Articles', 'cotlas-news'),

@@ -434,6 +434,14 @@ body.cotlas-admin-light #wpadminbar .menupop .ab-item:after {
     padding: 0px 0 !important;
 }
 
+/* WP core paints the toolbar glyphs grey on mobile devices via
+   #wpadminbar.mobile .quicklinks .ab-icon:before (color #c3c4c7), which outranks the
+   rule above. Re-assert the dark icon colour with a higher-specificity selector. */
+body.cotlas-admin-light #wpadminbar.mobile .quicklinks .ab-icon:before,
+body.cotlas-admin-light #wpadminbar.mobile .quicklinks .ab-item:before {
+	color: #292929;
+}
+
 body.cotlas-admin-light #wpadminbar .ab-top-menu > li > .ab-item .ab-icon,
 body.cotlas-admin-light #wpadminbar .ab-top-menu > li > .ab-item .ab-label {
 	display: inline-flex;
@@ -1201,6 +1209,11 @@ body.cotlas-admin-light #wpadminbar li.wp-has-submenu.wp-not-current-submenu.ope
     border-right-color: #2c333800;
 }
 body.cotlas-admin-light #wpadminbar .yoast-logo.svg {
+    /* Yoast's icon is a background-image whose colour is baked in and/or set inline
+       with !important, so color/fill/background-image overrides can't recolour it.
+       A filter applies regardless of that inline style; brightness(0) makes the glyph
+       black and invert(0.16) lifts it to #292929. */
+    filter: brightness(0) invert(0.16);
     background-position: 0 0px!important;
     height: 20px !important;
     line-height: 20px !important;

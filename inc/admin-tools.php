@@ -239,6 +239,8 @@ class Cotlas_Admin_Tools {
 		$toggles = array(
 			'cotlas_whitelabel_login_branding',
 			'cotlas_whitelabel_dashboard_ad',
+			'cotlas_whitelabel_hide_dashboard_ad',
+			'cotlas_whitelabel_hide_dashboard_feed',
 			'cotlas_whitelabel_hide_sidebar_logo',
 		);
 		foreach ( $toggles as $key ) {
@@ -272,6 +274,9 @@ class Cotlas_Admin_Tools {
 
 		$footer = isset( $_POST['cotlas_whitelabel_footer_text'] ) ? wp_unslash( $_POST['cotlas_whitelabel_footer_text'] ) : '';
 		update_option( 'cotlas_whitelabel_footer_text', wp_kses( $footer, cotlas_whitelabel_allowed_html() ) );
+
+		$admin_css = isset( $_POST['cotlas_whitelabel_admin_css'] ) ? cotlas_sanitize_css( wp_unslash( $_POST['cotlas_whitelabel_admin_css'] ) ) : '';
+		update_option( 'cotlas_whitelabel_admin_css', $admin_css );
 
 		wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE_SLUG . '&tab=whitelabel&saved=1' ) );
 		exit;
@@ -1381,37 +1386,52 @@ class Cotlas_Admin_Tools {
 		/* ── Card: Dashboard promo widget ───────────────────────────────────── */
 		ctap_card_open( 'Dashboard Promo Widget', 'dashicons-megaphone' );
 		ctap_toggle(
+			'cotlas_whitelabel_hide_dashboard_ad',
+			'Hide Promo Widget',
+			'Removes the promotional banner from the WordPress dashboard completely.',
+			0
+		);
+		ctap_toggle(
 			'cotlas_whitelabel_dashboard_ad',
-			'Show Promo Widget',
-			'Displays the promotional banner widget on the WordPress dashboard. Turn off to hide it completely.',
+			'Use Custom Promo Content',
+			'Off: the dashboard shows the bundled Cotlas promo content. On: the title, banner, link and note below replace it. Leave any field empty to keep the bundled value for that field.',
 			1
 		);
-		ctap_section( 'Promo Widget Content' );
+		ctap_section( 'Custom Promo Content' );
 
-		$ad_title = get_option( 'cotlas_whitelabel_ad_title', '' );
-		if ( '' === trim( (string) $ad_title ) ) {
-			$ad_title = __( 'We create your online presence', 'cotlas-admin' );
-		}
-		ctap_field( 'Widget Title', '<input type="text" name="cotlas_whitelabel_ad_title" value="' . esc_attr( $ad_title ) . '">', '' );
+		$ad_title = (string) get_option( 'cotlas_whitelabel_ad_title', '' );
+		ctap_field(
+			'Widget Title',
+			'<input type="text" name="cotlas_whitelabel_ad_title" value="' . esc_attr( $ad_title ) . '" placeholder="' . esc_attr__( 'We create your online presence', 'cotlas-admin' ) . '">',
+			'Leave empty to use the default title.'
+		);
 
-		$this->wl_image_field( 'cotlas_whitelabel_ad_image', 'Banner Image', 'Leave empty to use the bundled banner.' );
+		$this->wl_image_field( 'cotlas_whitelabel_ad_image', 'Banner Image', 'Replaces the bundled banner image. Leave empty to keep the bundled banner.' );
 
-		$ad_link = get_option( 'cotlas_whitelabel_ad_link', '' );
-		if ( '' === trim( (string) $ad_link ) ) {
-			$ad_link = 'https://cotlas.net';
-		}
-		ctap_field( 'Banner Link', '<input type="url" name="cotlas_whitelabel_ad_link" value="' . esc_attr( $ad_link ) . '">', '' );
+		$ad_link = (string) get_option( 'cotlas_whitelabel_ad_link', '' );
+		ctap_field(
+			'Banner Link',
+			'<input type="url" name="cotlas_whitelabel_ad_link" value="' . esc_attr( $ad_link ) . '" placeholder="https://cotlas.net">',
+			'Leave empty to use the default link.'
+		);
 
-		$ad_note = get_option( 'cotlas_whitelabel_ad_note', '' );
-		if ( '' === trim( (string) $ad_note ) ) {
-			$ad_note = __( 'Latest offers from cotlas web solution', 'cotlas-admin' );
-		}
-		ctap_field( 'Note Text', '<input type="text" name="cotlas_whitelabel_ad_note" value="' . esc_attr( $ad_note ) . '">', '' );
+		$ad_note = (string) get_option( 'cotlas_whitelabel_ad_note', '' );
+		ctap_field(
+			'Note Text',
+			'<input type="text" name="cotlas_whitelabel_ad_note" value="' . esc_attr( $ad_note ) . '" placeholder="' . esc_attr__( 'Latest offers from cotlas web solution', 'cotlas-admin' ) . '">',
+			'Leave empty to use the default note text.'
+		);
 
 		ctap_card_close();
 
 		/* ── Card: Dashboard articles widget ────────────────────────────────── */
 		ctap_card_open( 'Dashboard Articles Widget', 'dashicons-rss' );
+		ctap_toggle(
+			'cotlas_whitelabel_hide_dashboard_feed',
+			'Hide Articles Widget',
+			'Removes the "Latest Articles" widget from the WordPress dashboard.',
+			0
+		);
 		ctap_info( 'The "Latest Articles" widget on the dashboard pulls posts from an RSS feed and renders each item as a card with thumbnail, title, author and date. Point the feed at your own site to replace the default source.' );
 		ctap_field( 'Feed URL', '<input type="url" name="cotlas_whitelabel_feed_url" value="' . esc_attr( get_option( 'cotlas_whitelabel_feed_url', '' ) ) . '" placeholder="https://cotlas.net/feed">', 'Leave empty to keep the default feed. Example: <code>https://example.com/feed</code>. The "Read more" link follows the feed&rsquo;s site automatically.' );
 		$feed_note = get_option( 'cotlas_whitelabel_feed_note', false );
@@ -1422,6 +1442,16 @@ class Cotlas_Admin_Tools {
 			'Widget Note',
 			'<textarea name="cotlas_whitelabel_feed_note" rows="2" style="width:100%;font-family:monospace;font-size:12px">' . esc_textarea( $feed_note ) . '</textarea>',
 			'Short text shown under the article cards. Leave empty to show nothing.'
+		);
+		ctap_card_close();
+
+		/* ── Card: Admin custom CSS ─────────────────────────────────────────── */
+		ctap_card_open( 'Custom Admin CSS', 'dashicons-editor-code' );
+		ctap_info( 'Styles every wp-admin screen, including the dashboard. Printed after the bundled admin stylesheet so your rules win. Use <code>body.cotlas-admin-light</code> to target the plugin&rsquo;s light admin skin.' );
+		ctap_field(
+			'Custom CSS',
+			'<textarea name="cotlas_whitelabel_admin_css" rows="12" style="width:100%;font-family:monospace;font-size:12px" placeholder="#wpbody-content h1{font-size:28px}">' . esc_textarea( (string) get_option( 'cotlas_whitelabel_admin_css', '' ) ) . '</textarea>',
+			'Example: <code>body.cotlas-admin-light #dashboard-widgets .postbox{border-radius:14px}</code>'
 		);
 		ctap_card_close();
 
