@@ -85,6 +85,7 @@ class Cotlas_Admin_Tools {
 		// Active features
 		add_action( 'admin_notices',   array( $this, 'suppress_admin_notices' ), 1 );
 		add_action( 'template_redirect', array( $this, 'maintenance_gate' ), 1 );
+		add_action( 'admin_init',        array( $this, 'maintenance_admin_gate' ), 1 );
 		add_action( 'admin_bar_menu',  array( $this, 'maintenance_admin_bar' ), 100 );
 
 		// AJAX handlers
@@ -635,30 +636,8 @@ class Cotlas_Admin_Tools {
 			return;
 		}
 
-		// Administrators always bypass.
-		if ( current_user_can( 'manage_options' ) ) {
+		if ( $this->maintenance_user_can_bypass() ) {
 			return;
-		}
-
-		// Check whitelisted roles.
-		if ( is_user_logged_in() ) {
-			$user          = wp_get_current_user();
-			$allowed_roles = (array) get_option( 'cotlas_maintenance_roles', array() );
-			foreach ( $user->roles as $role ) {
-				if ( in_array( $role, $allowed_roles, true ) ) {
-					return;
-				}
-			}
-		}
-
-		// Check whitelisted IPs.
-		$ip          = $this->client_ip();
-		$allowed_ips = get_option( 'cotlas_maintenance_ips', '' );
-		if ( $allowed_ips ) {
-			$ip_list = array_filter( array_map( 'trim', explode( "\n", $allowed_ips ) ) );
-			if ( in_array( $ip, $ip_list, true ) ) {
-				return;
-			}
 		}
 
 		// Never block the login flow. The custom auth pages are ordinary
@@ -698,6 +677,70 @@ class Cotlas_Admin_Tools {
 </html>
 		<?php
 		exit;
+	}
+
+	/**
+	 * Lock wp-admin for users who cannot bypass maintenance mode.
+	 *
+	 * Hooked to admin_init so it runs after WordPress has authenticated the
+	 * request but before any admin output. Machine endpoints (AJAX, REST,
+	 * cron, WP-CLI, uploads) are left alone so frontend features keep working.
+	 */
+	public function maintenance_admin_gate() {
+		if ( ! get_option( 'cotlas_maintenance_enabled' ) ) {
+			return;
+		}
+
+		if ( $this->maintenance_user_can_bypass() ) {
+			return;
+		}
+
+		if ( wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			return;
+		}
+
+		$pagenow = isset( $GLOBALS['pagenow'] ) ? (string) $GLOBALS['pagenow'] : '';
+		if ( in_array( $pagenow, array( 'admin-post.php', 'admin-ajax.php', 'async-upload.php' ), true ) ) {
+			return;
+		}
+
+		wp_safe_redirect( home_url( '/' ), 302 );
+		exit;
+	}
+
+	/**
+	 * Whether the current request may skip the maintenance lock.
+	 *
+	 * Administrators always bypass; other users need a whitelisted role or a
+	 * whitelisted IP address.
+	 *
+	 * @return bool
+	 */
+	private function maintenance_user_can_bypass() {
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
+		}
+
+		if ( is_user_logged_in() ) {
+			$user          = wp_get_current_user();
+			$allowed_roles = (array) get_option( 'cotlas_maintenance_roles', array() );
+			foreach ( (array) $user->roles as $role ) {
+				if ( in_array( $role, $allowed_roles, true ) ) {
+					return true;
+				}
+			}
+		}
+
+		$ip          = $this->client_ip();
+		$allowed_ips = get_option( 'cotlas_maintenance_ips', '' );
+		if ( $allowed_ips ) {
+			$ip_list = array_filter( array_map( 'trim', explode( "\n", $allowed_ips ) ) );
+			if ( in_array( $ip, $ip_list, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

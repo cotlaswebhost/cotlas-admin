@@ -45,6 +45,8 @@ class CotlasSocialMedia {
             )
         );
         add_shortcode('cotlas_social', array($this, 'social_shortcode'));
+        add_shortcode('youtube_latest', array($this, 'youtube_latest_shortcode'));
+        add_action('update_option_cotlas_social_youtube', array($this, 'prime_youtube_channel_cache'), 10, 2);
     }
 
     // GenerateBlocks Dynamic URL Support for Options
@@ -127,6 +129,185 @@ class CotlasSocialMedia {
         </div>
         <?php
         return ob_get_clean();
+    }
+
+    /**
+     * [youtube_latest] — embed the channel's uploads playlist using the
+     * YouTube URL saved under Social Media → YouTube Channel.
+     */
+    public function youtube_latest_shortcode($atts) {
+        $atts = shortcode_atts(array(
+            'width'   => '100%',
+            'height'  => '315',
+            'class'   => '',
+            'autoplay' => '1',
+            'mute'    => '1',
+            'controls' => '1',
+            'rel'     => '0',
+            'title'   => 'Latest videos',
+        ), $atts, 'youtube_latest');
+
+        $playlist_id = $this->youtube_uploads_playlist_id(get_option('cotlas_social_youtube'));
+        if ('' === $playlist_id) {
+            return '';
+        }
+
+        $query = array(
+            'list'           => $playlist_id,
+            'rel'            => $this->bool_attr($atts['rel']) ? '1' : '0',
+            'modestbranding' => '1',
+            'autohide'       => '1',
+            'showinfo'       => '0',
+            'controls'       => $this->bool_attr($atts['controls']) ? '1' : '0',
+        );
+        if ($this->bool_attr($atts['autoplay'])) {
+            $query['autoplay'] = '1';
+        }
+        if ($this->bool_attr($atts['mute'])) {
+            $query['mute'] = '1';
+        }
+
+        $src    = esc_url(add_query_arg($query, 'https://www.youtube.com/embed/videoseries'));
+        $width  = preg_match('/^\d+$/', (string) $atts['width']) ? $atts['width'] : '100%';
+        $height = max(1, absint($atts['height']));
+        $extra  = implode(' ', array_filter(array_map('sanitize_html_class', preg_split('/\s+/', (string) $atts['class']))));
+        $class  = trim('cotlas-yt-video ' . $extra);
+
+        return sprintf(
+            '<div class="%s"><iframe src="%s" width="%s" height="%d" style="max-width:100%%;border:0;" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" title="%s"></iframe></div>',
+            esc_attr($class),
+            $src,
+            esc_attr($width),
+            $height,
+            esc_attr($atts['title'])
+        );
+    }
+
+    private function bool_attr($value) {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Turn a channel URL (handle, /c/, /user/ or /channel/) into the
+     * uploads playlist ID by resolving the channel ID, then swapping the
+     * leading "UC" for "UU".
+     */
+    public function youtube_uploads_playlist_id($url) {
+        $channel_id = $this->youtube_channel_id($url);
+        if ('' === $channel_id || 0 !== strpos($channel_id, 'UC')) {
+            return '';
+        }
+        return 'UU' . substr($channel_id, 2);
+    }
+
+    /**
+     * Resolve a channel URL or channel ID to the "UC..." channel ID.
+     */
+    public function youtube_channel_id($url) {
+        $url = trim((string) $url);
+        if ('' === $url) {
+            return '';
+        }
+
+        // Already a bare channel ID.
+        if (preg_match('~^UC[\w-]{20,}$~', $url)) {
+            return $url;
+        }
+
+        // Only channel URLs can be resolved; reject everything else.
+        if (!preg_match('~^(?:https?://)?(?:www\.|m\.)?youtube\.com/~i', $url)) {
+            return '';
+        }
+
+        if (preg_match('~(?:/channel/|channel_id=)(UC[\w-]{20,})~i', $url, $m)) {
+            return $m[1];
+        }
+
+        $name = $this->youtube_channel_name($url);
+        if ('' === $name) {
+            return '';
+        }
+
+        $cache_key = 'cotlas_yt_channel_' . md5(strtolower($name));
+        $cached    = get_transient($cache_key);
+        if ('none' === $cached) {
+            return '';
+        }
+        if (is_string($cached) && '' !== $cached) {
+            return $cached;
+        }
+
+        $channel_id = $this->fetch_youtube_channel_id($name);
+        if ('' !== $channel_id) {
+            set_transient($cache_key, $channel_id, WEEK_IN_SECONDS);
+        } else {
+            set_transient($cache_key, 'none', 5 * MINUTE_IN_SECONDS);
+        }
+        return $channel_id;
+    }
+
+    /**
+     * Extract the channel handle / username / custom name from a URL.
+     */
+    private function youtube_channel_name($url) {
+        $reserved = array('watch', 'embed', 'playlist', 'videoseries', 'shorts', 'results', 'feed', 'redirect');
+        if (preg_match('~youtube\.com/(?:@|c/|user/|channel/)?([^/?#]+)~i', $url, $m)) {
+            $name = ltrim(rawurldecode($m[1]), '@');
+            return in_array(strtolower($name), $reserved, true) ? '' : $name;
+        }
+        $path = trim((string) wp_parse_url($url, PHP_URL_PATH), '/');
+        $name = $path ? ltrim(basename($path), '@') : '';
+        return in_array(strtolower($name), $reserved, true) ? '' : $name;
+    }
+
+    /**
+     * Fetch the public channel page and read the channel ID from its meta.
+     */
+    private function fetch_youtube_channel_id($name) {
+        $candidates = array(
+            'https://www.youtube.com/@' . rawurlencode($name),
+            'https://www.youtube.com/c/' . rawurlencode($name),
+            'https://www.youtube.com/user/' . rawurlencode($name),
+        );
+
+        $deadline = microtime(true) + 10;
+
+        foreach ($candidates as $page_url) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+            $response = wp_remote_get($page_url, array(
+                'timeout'     => 6,
+                'redirection' => 5,
+                'headers'     => array('Accept-Language' => 'en-US,en;q=0.9'),
+                'user-agent'  => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+            ));
+            if (is_wp_error($response) || 200 !== (int) wp_remote_retrieve_response_code($response)) {
+                continue;
+            }
+            $body = wp_remote_retrieve_body($response);
+            foreach (array(
+                '~"externalId":"(UC[\w-]+)"~',
+                '~"channelId":"(UC[\w-]+)"~',
+                '~channel_id=(UC[\w-]+)~',
+                '~youtube\.com/channel/(UC[\w-]+)~',
+            ) as $pattern) {
+                if (preg_match($pattern, $body, $m)) {
+                    return $m[1];
+                }
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Resolve and cache the channel ID when the saved URL changes, so the
+     * first front-end render does not pay for the HTTP lookup.
+     */
+    public function prime_youtube_channel_cache($old_value, $new_value) {
+        if (!empty($new_value)) {
+            $this->youtube_channel_id($new_value);
+        }
     }
 }
 add_action('plugins_loaded', function() {

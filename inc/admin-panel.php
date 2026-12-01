@@ -94,10 +94,20 @@ function cotlas_panel_process_saves() {
 				'cotlas_company_name'        => 'sanitize_text_field',
 				'cotlas_company_tagline'     => 'sanitize_text_field',
 				'cotlas_company_address'     => 'sanitize_textarea_field',
+				'cotlas_company_headoffice'  => 'sanitize_textarea_field',
+				'cotlas_company_headoffice_phone' => 'sanitize_text_field',
+				'cotlas_company_headoffice_email' => 'sanitize_email',
 				'cotlas_company_phone'       => 'sanitize_text_field',
 				'cotlas_company_email'       => 'sanitize_email',
 				'cotlas_company_short_intro' => 'textarea',
 				'cotlas_company_whatsapp'    => 'sanitize_text_field',
+				'cotlas_company_editorial_email'   => 'sanitize_email',
+				'cotlas_company_grievance_officer' => 'sanitize_text_field',
+				'cotlas_company_grievance_email'   => 'sanitize_email',
+				'cotlas_company_regulatory_body'   => 'sanitize_text_field',
+				'cotlas_company_regulatory_url'    => 'url',
+				'cotlas_company_ad_phone'          => 'sanitize_text_field',
+				'cotlas_company_ad_email'          => 'sanitize_email',
 			),
 		),
 		'ctap_save_login_settings' => array(
@@ -1127,11 +1137,28 @@ function cotlas_panel_page_site_settings() {
 	ctap_field( 'Company Name',    ctap_input( 'cotlas_company_name' ) );
 	ctap_field( 'Tagline',         ctap_input( 'cotlas_company_tagline' ) );
 	ctap_field( 'Address',         ctap_textarea( 'cotlas_company_address', '', 3 ) );
+	ctap_field( 'Head Office',     ctap_textarea( 'cotlas_company_headoffice', '', 3 ) );
+	ctap_field( 'Head Office Phone', ctap_input( 'cotlas_company_headoffice_phone' ) );
+	ctap_field( 'Head Office Email', ctap_input( 'cotlas_company_headoffice_email', '', 'email' ) );
 	ctap_field( 'Phone',           ctap_input( 'cotlas_company_phone' ) );
 	ctap_field( 'Email',           ctap_input( 'cotlas_company_email', '', 'email' ) );
 	ctap_field( 'Short Intro',     ctap_textarea( 'cotlas_company_short_intro', '', 3 ), 'HTML allowed (links, strong, em).' );
 	ctap_field( 'WhatsApp Number', ctap_input( 'cotlas_company_whatsapp' ), 'International format without + or spaces, e.g. <code>15551234567</code>.' );
 	ctap_card_close();
+
+	ctap_card_open( 'Editorial &amp; Compliance', 'dashicons-email-alt' );
+	ctap_field( 'Editorial Email',            ctap_input( 'cotlas_company_editorial_email', '', 'email' ), 'Used for news tips and editorial enquiries.' );
+	ctap_field( 'Grievance Officer Name',     ctap_input( 'cotlas_company_grievance_officer' ) );
+	ctap_field( 'Grievance Officer Email',    ctap_input( 'cotlas_company_grievance_email', '', 'email' ) );
+	ctap_field( 'Self-Regulatory Body Name',  ctap_input( 'cotlas_company_regulatory_body' ) );
+	ctap_field( 'Self-Regulatory Body Website', ctap_url( 'cotlas_company_regulatory_url' ) );
+	ctap_card_close();
+
+	ctap_card_open( 'Advertising', 'dashicons-megaphone' );
+	ctap_field( 'Advertising Contact Phone',  ctap_input( 'cotlas_company_ad_phone' ) );
+	ctap_field( 'Advertising Contact Email',  ctap_input( 'cotlas_company_ad_email', '', 'email' ) );
+	ctap_card_close();
+
 	ctap_form_close();
 	ctap_pane_close();
 
@@ -1142,10 +1169,20 @@ function cotlas_panel_page_site_settings() {
 		array( 'company_name',        'Company / site name' ),
 		array( 'company_tagline',     'Company tagline or slogan' ),
 		array( 'company_address',     'Address (line breaks preserved)' ),
+		array( 'company_headoffice',  'Head office address (line breaks preserved)' ),
+		array( 'company_headoffice_phone', 'Head office phone' ),
+		array( 'company_headoffice_email', 'Head office email' ),
 		array( 'company_phone',       'Phone number' ),
 		array( 'company_email',       'Email address' ),
 		array( 'company_short_intro', 'Short intro paragraph — HTML output' ),
 		array( 'company_whatsapp',    'WhatsApp number' ),
+		array( 'company_editorial_email',   'Editorial email address' ),
+		array( 'company_grievance_officer', 'Grievance officer name' ),
+		array( 'company_grievance_email',   'Grievance officer email' ),
+		array( 'company_regulatory_body',   'Self-regulatory body name' ),
+		array( 'company_regulatory_url',    'Self-regulatory body website URL' ),
+		array( 'company_ad_phone',          'Advertising contact phone' ),
+		array( 'company_ad_email',          'Advertising contact email' ),
 	), false );
 	ctap_card_close();
 	ctap_pane_close();
@@ -1387,7 +1424,7 @@ function cotlas_panel_page_gb_tags() {
 		array( 'Primary Category',    'primary_category', 'post',   'Yoast SEO primary category name. Falls back to first category.',                       array( 'Dynamic Link → Term links to category archive' ) ),
 		array( 'Term Display',        'term_display',     'term',   'Any field from a category: name, desc, image URL, count, or archive URL.',             array( 'key: term_title | term_desc | term_image | term_count | term_url', 'id: explicit term ID (auto-resolved when omitted)', 'tax: taxonomy slug (default: category)' ) ),
 		array( 'Term Image',          'term_image',       'term',   'Featured image of a category (set via Categories screen).',                            array( 'key: url (default) | id | alt', 'size: any registered image size (default: full)', 'id: explicit term ID' ) ),
-		array( 'Company Info',        'company_info',     'option', 'Any company detail saved in Site Settings.',                                           array( 'Options: name, tagline, address, phone, email, whatsapp, short_intro' ) ),
+		array( 'Company Info',        'company_info',     'option', 'Any company detail saved in Site Settings.',                                           array( 'Options: name, tagline, address, headoffice, headoffice_phone, headoffice_email, phone, email, whatsapp, short_intro, editorial_email, grievance_officer, grievance_email, regulatory_body, regulatory_url, ad_phone, ad_email' ) ),
 		array( 'Company Social URL',  'company_social',   'option', 'A social media URL from Site Settings. Use as Dynamic Link on button/image.',          array( 'Options: facebook, twitter, youtube, instagram, linkedin, threads' ) ),
 		array( 'Bookmark Button',     'bookmark_button',  'post',   'Renders the reading-list bookmark toggle button for the current loop post.',          array( 'size — button size in px (default: 34)', 'class — extra CSS class' ) ),
 		array( 'Wishlist Button',     'wishlist_button',  'post',   'Renders the wishlist heart toggle button with optional wish count.',                  array( 'size — button size in px (default: 34)', 'show_count — true or false', 'class — extra CSS class' ) ),
@@ -2257,6 +2294,8 @@ function cotlas_panel_page_social() {
 			'<em style="color:#999">none</em>' ),
 		array( 'social_youtube',      'YouTube URL shortcode.',
 			'<em style="color:#999">none</em>' ),
+		array( 'youtube_latest',      'Embeds the latest videos of the YouTube channel saved above. Resolves handles/URLs to the channel ID automatically, then uses the channel&rsquo;s uploads playlist. Result is cached.',
+			'<code>width="100%"</code> / <code>width="420"</code><br><code>height="315"</code><br><code>class="my-class"</code><br><code>autoplay="1"</code> <code>mute="1"</code> <code>controls="1"</code> <code>rel="0"</code><br><code>title="Latest videos"</code>' ),
 		array( 'social_instagram',    'Instagram URL shortcode.',
 			'<em style="color:#999">none</em>' ),
 		array( 'social_linkedin',     'LinkedIn URL shortcode.',

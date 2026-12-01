@@ -19,10 +19,20 @@ class Cotlas_Tracking_Codes {
         add_shortcode('company_name', array($this, 'sc_company_name'));
         add_shortcode('company_tagline', array($this, 'sc_company_tagline'));
         add_shortcode('company_address', array($this, 'sc_company_address'));
+        add_shortcode('company_headoffice', array($this, 'sc_company_headoffice'));
+        add_shortcode('company_headoffice_phone', array($this, 'sc_company_headoffice_phone'));
+        add_shortcode('company_headoffice_email', array($this, 'sc_company_headoffice_email'));
         add_shortcode('company_phone', array($this, 'sc_company_phone'));
         add_shortcode('company_email', array($this, 'sc_company_email'));
         add_shortcode('company_short_intro', array($this, 'sc_company_short_intro'));
         add_shortcode('company_whatsapp', array($this, 'sc_company_whatsapp'));
+        add_shortcode('company_editorial_email', array($this, 'sc_company_editorial_email'));
+        add_shortcode('company_grievance_officer', array($this, 'sc_company_grievance_officer'));
+        add_shortcode('company_grievance_email', array($this, 'sc_company_grievance_email'));
+        add_shortcode('company_regulatory_body', array($this, 'sc_company_regulatory_body'));
+        add_shortcode('company_regulatory_url', array($this, 'sc_company_regulatory_url'));
+        add_shortcode('company_ad_phone', array($this, 'sc_company_ad_phone'));
+        add_shortcode('company_ad_email', array($this, 'sc_company_ad_email'));
         
         // Register shortcodes for social media
         add_shortcode('social_facebook', array($this, 'sc_social_facebook'));
@@ -60,10 +70,20 @@ class Cotlas_Tracking_Codes {
         register_setting('cotlas_site_settings', 'cotlas_company_name');
         register_setting('cotlas_site_settings', 'cotlas_company_tagline');
         register_setting('cotlas_site_settings', 'cotlas_company_address');
+        register_setting('cotlas_site_settings', 'cotlas_company_headoffice');
+        register_setting('cotlas_site_settings', 'cotlas_company_headoffice_phone');
+        register_setting('cotlas_site_settings', 'cotlas_company_headoffice_email');
         register_setting('cotlas_site_settings', 'cotlas_company_phone');
         register_setting('cotlas_site_settings', 'cotlas_company_email');
         register_setting('cotlas_site_settings', 'cotlas_company_short_intro');
         register_setting('cotlas_site_settings', 'cotlas_company_whatsapp');
+        register_setting('cotlas_site_settings', 'cotlas_company_editorial_email');
+        register_setting('cotlas_site_settings', 'cotlas_company_grievance_officer');
+        register_setting('cotlas_site_settings', 'cotlas_company_grievance_email');
+        register_setting('cotlas_site_settings', 'cotlas_company_regulatory_body');
+        register_setting('cotlas_site_settings', 'cotlas_company_regulatory_url');
+        register_setting('cotlas_site_settings', 'cotlas_company_ad_phone');
+        register_setting('cotlas_site_settings', 'cotlas_company_ad_email');
         
         // Social Media
         register_setting('cotlas_site_settings', 'cotlas_social_facebook');
@@ -241,10 +261,20 @@ class Cotlas_Tracking_Codes {
     public function sc_company_name() { return get_option('cotlas_company_name'); }
     public function sc_company_tagline() { return esc_html(get_option('cotlas_company_tagline')); }
     public function sc_company_address() { return nl2br(esc_html(get_option('cotlas_company_address'))); }
+    public function sc_company_headoffice() { return nl2br(esc_html(get_option('cotlas_company_headoffice'))); }
+    public function sc_company_headoffice_phone() { return esc_html(get_option('cotlas_company_headoffice_phone')); }
+    public function sc_company_headoffice_email() { return esc_html(get_option('cotlas_company_headoffice_email')); }
     public function sc_company_phone() { return get_option('cotlas_company_phone'); }
     public function sc_company_email() { return get_option('cotlas_company_email'); }
     public function sc_company_short_intro() { return wp_kses_post(get_option('cotlas_company_short_intro')); }
     public function sc_company_whatsapp() { return get_option('cotlas_company_whatsapp'); }
+    public function sc_company_editorial_email() { return esc_html(get_option('cotlas_company_editorial_email')); }
+    public function sc_company_grievance_officer() { return esc_html(get_option('cotlas_company_grievance_officer')); }
+    public function sc_company_grievance_email() { return esc_html(get_option('cotlas_company_grievance_email')); }
+    public function sc_company_regulatory_body() { return esc_html(get_option('cotlas_company_regulatory_body')); }
+    public function sc_company_regulatory_url() { return esc_url(get_option('cotlas_company_regulatory_url')); }
+    public function sc_company_ad_phone() { return esc_html(get_option('cotlas_company_ad_phone')); }
+    public function sc_company_ad_email() { return esc_html(get_option('cotlas_company_ad_email')); }
     
     public function sc_social_facebook() { return get_option('cotlas_social_facebook'); }
     public function sc_social_twitter() { return get_option('cotlas_social_twitter'); }
@@ -262,6 +292,10 @@ class Cotlas_Tracking_Codes {
             $allowed_keys = [
                 'cotlas_company_name', 'cotlas_company_tagline', 'cotlas_company_address', 'cotlas_company_phone', 
                 'cotlas_company_email', 'cotlas_company_short_intro', 'cotlas_company_whatsapp',
+                'cotlas_company_headoffice', 'cotlas_company_headoffice_phone', 'cotlas_company_headoffice_email',
+                'cotlas_company_editorial_email', 'cotlas_company_grievance_officer',
+                'cotlas_company_grievance_email', 'cotlas_company_regulatory_body',
+                'cotlas_company_regulatory_url', 'cotlas_company_ad_phone', 'cotlas_company_ad_email',
                 'cotlas_social_facebook', 'cotlas_social_twitter', 'cotlas_social_youtube',
                 'cotlas_social_instagram', 'cotlas_social_linkedin', 'cotlas_social_threads'
             ];

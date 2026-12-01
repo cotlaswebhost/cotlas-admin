@@ -232,10 +232,20 @@ add_action('init', function() {
                     ['value' => 'company_name',    'label' => __('Company Name', 'cotlas')],
                     ['value' => 'company_tagline', 'label' => __('Company Tagline', 'cotlas')],
                     ['value' => 'company_address', 'label' => __('Company Address', 'cotlas')],
+                    ['value' => 'company_headoffice', 'label' => __('Company Head Office', 'cotlas')],
+                    ['value' => 'company_headoffice_phone', 'label' => __('Head Office Phone', 'cotlas')],
+                    ['value' => 'company_headoffice_email', 'label' => __('Head Office Email', 'cotlas')],
                     ['value' => 'company_phone',   'label' => __('Company Phone', 'cotlas')],
                     ['value' => 'company_email',   'label' => __('Company Email', 'cotlas')],
                     ['value' => 'company_short_intro','label' => __('Company Short Intro', 'cotlas')],
                     ['value' => 'company_whatsapp','label' => __('Company WhatsApp', 'cotlas')],
+                    ['value' => 'company_editorial_email','label' => __('Editorial Email', 'cotlas')],
+                    ['value' => 'company_grievance_officer','label' => __('Grievance Officer Name', 'cotlas')],
+                    ['value' => 'company_grievance_email','label' => __('Grievance Officer Email', 'cotlas')],
+                    ['value' => 'company_regulatory_body','label' => __('Self-Regulatory Body Name', 'cotlas')],
+                    ['value' => 'company_regulatory_url','label' => __('Self-Regulatory Body Website', 'cotlas')],
+                    ['value' => 'company_ad_phone','label' => __('Advertising Contact Phone', 'cotlas')],
+                    ['value' => 'company_ad_email','label' => __('Advertising Contact Email', 'cotlas')],
                 ],
             ],
         ],
@@ -273,16 +283,26 @@ function cotlas_company_info_dynamic_tag($options, $block, $instance) {
         'company_name'     => 'cotlas_company_name',
         'company_tagline'  => 'cotlas_company_tagline',
         'company_address'  => 'cotlas_company_address',
+        'company_headoffice' => 'cotlas_company_headoffice',
+        'company_headoffice_phone' => 'cotlas_company_headoffice_phone',
+        'company_headoffice_email' => 'cotlas_company_headoffice_email',
         'company_phone'    => 'cotlas_company_phone',
         'company_email'    => 'cotlas_company_email',
         'company_short_intro' => 'cotlas_company_short_intro',
         'company_whatsapp' => 'cotlas_company_whatsapp',
+        'company_editorial_email' => 'cotlas_company_editorial_email',
+        'company_grievance_officer' => 'cotlas_company_grievance_officer',
+        'company_grievance_email' => 'cotlas_company_grievance_email',
+        'company_regulatory_body' => 'cotlas_company_regulatory_body',
+        'company_regulatory_url' => 'cotlas_company_regulatory_url',
+        'company_ad_phone' => 'cotlas_company_ad_phone',
+        'company_ad_email' => 'cotlas_company_ad_email',
     ];
     if (!isset($map[$field])) {
         return '';
     }
     $value = get_option($map[$field]);
-    if ($field === 'company_address') {
+    if ($field === 'company_address' || $field === 'company_headoffice') {
         $value = nl2br(esc_html($value));
     }
     if ($field === 'company_tagline') {

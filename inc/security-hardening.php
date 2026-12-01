@@ -513,6 +513,42 @@ if ( ! function_exists( 'cotlas_session_timeout_record_cookie_issue' ) ) {
 	}
 }
 
+if ( ! function_exists( 'cotlas_session_timeout_is_api_request' ) ) {
+	/**
+	 * Whether the current request is a REST API or admin-ajax request.
+	 *
+	 * The REST_REQUEST constant is defined by core on `parse_request`, which
+	 * runs after `init` where this check happens, so it cannot be relied on
+	 * here. Inspect the request URI instead.
+	 *
+	 * @return bool
+	 */
+	function cotlas_session_timeout_is_api_request() {
+		if ( wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return true;
+		}
+
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		if ( $uri === '' ) {
+			return false;
+		}
+
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+
+		if ( $path !== '' && strpos( $path, '/wp-json/' ) !== false ) {
+			return true;
+		}
+
+		// Query-string REST route (?rest_route=/...).
+		$query = (string) wp_parse_url( $uri, PHP_URL_QUERY );
+		if ( $query !== '' && strpos( $query, 'rest_route=' ) !== false ) {
+			return true;
+		}
+
+		return false;
+	}
+}
+
 if ( ! function_exists( 'cotlas_session_timeout_is_heartbeat_request' ) ) {
 	function cotlas_session_timeout_is_heartbeat_request() {
 		if ( ! wp_doing_ajax() ) {
@@ -570,10 +606,17 @@ if ( ! function_exists( 'cotlas_session_timeout_enforce_idle' ) ) {
 
 		if ( $last_active > 0 && ( $now - $last_active ) > COTLAS_SESSION_IDLE_TTL ) {
 			wp_logout();
-			if ( wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
-				status_header( 401 );
-				nocache_headers();
-				wp_die( esc_html__( 'Session expired due to inactivity. Please log in again.', 'cotlas-admin' ) );
+			if ( cotlas_session_timeout_is_api_request() ) {
+				// API consumers (block editor, admin-ajax) expect JSON and
+				// cannot follow a redirect to the login screen. Answer with a
+				// machine-readable 401 so the client can re-authenticate.
+				wp_send_json_error(
+					array(
+						'code'    => 'cotlas_session_expired',
+						'message' => __( 'Session expired due to inactivity. Please log in again.', 'cotlas-admin' ),
+					),
+					401
+				);
 			}
 			$redirect_to = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : home_url( '/' );
 			$login_url   = add_query_arg(
