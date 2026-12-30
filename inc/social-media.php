@@ -152,13 +152,15 @@ class CotlasSocialMedia {
             return '';
         }
 
+        $show_controls = $this->bool_attr($atts['controls']);
+
         $query = array(
             'list'           => $playlist_id,
             'rel'            => $this->bool_attr($atts['rel']) ? '1' : '0',
             'modestbranding' => '1',
             'autohide'       => '1',
             'showinfo'       => '0',
-            'controls'       => $this->bool_attr($atts['controls']) ? '1' : '0',
+            'controls'       => $show_controls ? '1' : '0',
         );
         if ($this->bool_attr($atts['autoplay'])) {
             $query['autoplay'] = '1';
@@ -171,7 +173,10 @@ class CotlasSocialMedia {
         $width  = preg_match('/^\d+$/', (string) $atts['width']) ? $atts['width'] : '100%';
         $height = max(1, absint($atts['height']));
         $extra  = implode(' ', array_filter(array_map('sanitize_html_class', preg_split('/\s+/', (string) $atts['class']))));
-        $class  = trim('cotlas-yt-video ' . $extra);
+        // With controls off, YouTube still shows the playlist prev/pause/next
+        // overlay on hover. There is no parameter to disable it, so the class
+        // below disables pointer events, which removes the hover UI entirely.
+        $class  = trim('cotlas-yt-video ' . ( $show_controls ? '' : 'cotlas-yt-video--no-controls ' ) . $extra);
 
         return sprintf(
             '<div class="%s"><iframe src="%s" width="%s" height="%d" style="max-width:100%%;border:0;" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" title="%s"></iframe></div>',

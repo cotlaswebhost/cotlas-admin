@@ -244,6 +244,18 @@ body.cotlas-admin-light #adminmenu div.wp-menu-image {
 	margin: 0;
 }
 
+#adminmenu div.wp-menu-image {
+	color: #181717 !important;
+}
+
+/* WP 7.2's svg-painter.js recolours base64 SVG menu icons (Cotlas Admin,
+   Post Views Counter, Yoast SEO, etc.) to the colour scheme's light icon
+   colour (#f3f1f1), which is invisible on this light admin skin. Force any
+   icon painted this way to dark, independent of the colour it was given. */
+body.cotlas-admin-light #adminmenu div.wp-menu-image.svg {
+	filter: brightness(0) invert(0.094) !important;
+}
+
 body.cotlas-admin-light #adminmenu div.wp-menu-image:before {
 	width: 20px;
 	height: 20px;
@@ -259,6 +271,27 @@ body.cotlas-admin-light #adminmenu li.menu-top.current div.wp-menu-image:before,
 body.cotlas-admin-light #adminmenu li.menu-top.wp-has-current-submenu div.wp-menu-image:before,
 body.cotlas-admin-light #adminmenu li.menu-top > a.menu-top:focus div.wp-menu-image:before {
 	color: var(--cotlas-accent);
+}
+
+#adminmenu a.current:hover div.wp-menu-image,
+#adminmenu li a:focus div.wp-menu-image,
+#adminmenu li.current div.wp-menu-image,
+#adminmenu li.opensub div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image,
+#adminmenu li:hover div.wp-menu-image {
+	color: #161414 !important;
+}
+
+#adminmenu .current div.wp-menu-image,
+#adminmenu .wp-has-current-submenu div.wp-menu-image,
+#adminmenu a.current:hover div.wp-menu-image,
+#adminmenu a.wp-has-current-submenu:hover div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image,
+#adminmenu li.wp-has-current-submenu:hover div.wp-menu-image {
+	color: #171515 !important;
 }
 
 body.cotlas-admin-light #adminmenu div.wp-menu-name {
@@ -428,18 +461,28 @@ body.cotlas-admin-light #wpadminbar .ab-item:before,
 body.cotlas-admin-light #wpadminbar .ab-label:before,
 body.cotlas-admin-light #wpadminbar #adminbarsearch:before,
 body.cotlas-admin-light #wpadminbar .menupop .ab-item:after {
-	color: #070707;
+	color: #292929 !important;
     vertical-align: middle;
     top: 0px !important;
     padding: 0px 0 !important;
 }
 
+body.cotlas-admin-light #wpadminbar .ab-item:after {
+	color: #292929 !important;
+}
+
+.splw-patterns-toolbar-design-library {
+	display: none !important;
+}
+
 /* WP core paints the toolbar glyphs grey on mobile devices via
-   #wpadminbar.mobile .quicklinks .ab-icon:before (color #c3c4c7), which outranks the
-   rule above. Re-assert the dark icon colour with a higher-specificity selector. */
+   #wpadminbar.mobile .quicklinks .ab-icon (color #c3c4c7), which outranks the
+   rule above. Re-assert the dark icon colour with a higher-specificity selector,
+   covering both the SVG .ab-icon wrapper (dashicon fallback uses :before). */
+body.cotlas-admin-light #wpadminbar.mobile .quicklinks .ab-icon,
 body.cotlas-admin-light #wpadminbar.mobile .quicklinks .ab-icon:before,
 body.cotlas-admin-light #wpadminbar.mobile .quicklinks .ab-item:before {
-	color: #292929;
+	color: #292929 !important;
 }
 
 body.cotlas-admin-light #wpadminbar .ab-top-menu > li > .ab-item .ab-icon,
