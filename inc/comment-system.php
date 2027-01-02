@@ -488,18 +488,21 @@ add_action( 'wp_footer', function () { ?>
 <script>
 var ctcAjaxUrl = '<?php echo esc_url( admin_url('admin-ajax.php') ); ?>';
 (function(){
-    function resetTurnstile(form) {
-        var widget = form && form.querySelector('.cf-turnstile');
-        if (widget && window.turnstile) {
-            window.turnstile.reset(widget);
-        }
+    function resetChallenges(form) {
+        if (typeof window.cotlasResetTurnstile === 'function') window.cotlasResetTurnstile(form);
+        if (typeof window.cotlasResetHcaptcha === 'function') window.cotlasResetHcaptcha(form);
     }
 
     function refreshRecaptchaToken(form) {
         var input = form && form.querySelector('.cotlas-recaptcha-v3-response');
         if (!input) return Promise.resolve();
-        if (!window.grecaptcha || !window.cotlasRecaptchaV3SiteKey) return Promise.reject(new Error('recaptcha-unavailable'));
         var action = input.getAttribute('data-recaptcha-action') || 'comments';
+        if (typeof window.cotlasGetRecaptchaToken === 'function') {
+            return window.cotlasGetRecaptchaToken(action).then(function(token) {
+                input.value = token;
+            });
+        }
+        if (!window.grecaptcha || !window.cotlasRecaptchaV3SiteKey) return Promise.reject(new Error('recaptcha-unavailable'));
         return new Promise(function(resolve, reject) {
             window.grecaptcha.ready(function() {
                 window.grecaptcha.execute(window.cotlasRecaptchaV3SiteKey, { action: action })
@@ -595,14 +598,34 @@ var ctcAjaxUrl = '<?php echo esc_url( admin_url('admin-ajax.php') ); ?>';
         slot.innerHTML = '';
         slot.appendChild(clone);
         
-        clone.querySelectorAll('input[name="cf-turnstile-response"]').forEach(function(input) {
+        clone.querySelectorAll('input[name="cf-turnstile-response"], input[name="h-captcha-response"]').forEach(function(input) {
             input.parentNode.removeChild(input);
         });
 
         var tsDiv = clone.querySelector('.cf-turnstile');
-        if (tsDiv && window.turnstile) {
+        if (tsDiv) {
             tsDiv.innerHTML = ''; // clear cloned iframe and inputs
-            window.turnstile.render(tsDiv, { sitekey: tsDiv.getAttribute('data-sitekey') });
+            tsDiv.removeAttribute('data-cotlas-turnstile-rendered');
+            tsDiv.removeAttribute('data-cotlas-widget-id');
+            if (typeof window.cotlasRenderTurnstile === 'function') {
+                window.cotlasRenderTurnstile();
+            } else if (window.turnstile) {
+                var tsId = window.turnstile.render(tsDiv, { sitekey: tsDiv.getAttribute('data-sitekey') });
+                if (tsId) tsDiv.setAttribute('data-cotlas-widget-id', tsId);
+            }
+        }
+
+        var hcDiv = clone.querySelector('.h-captcha');
+        if (hcDiv) {
+            hcDiv.innerHTML = '';
+            hcDiv.removeAttribute('data-cotlas-hcaptcha-rendered');
+            hcDiv.removeAttribute('data-cotlas-widget-id');
+            if (typeof window.cotlasRenderHcaptcha === 'function') {
+                window.cotlasRenderHcaptcha();
+            } else if (window.hcaptcha) {
+                var hcId = window.hcaptcha.render(hcDiv, { sitekey: hcDiv.getAttribute('data-sitekey') });
+                if (hcId) hcDiv.setAttribute('data-cotlas-widget-id', hcId);
+            }
         }
         
         slot.style.display = 'block';
@@ -634,7 +657,7 @@ var ctcAjaxUrl = '<?php echo esc_url( admin_url('admin-ajax.php') ); ?>';
             .then(function(data) {
                 if (!data.success) {
                     alert('Error: ' + (data.data || 'Unable to post comment'));
-                    resetTurnstile(form);
+                    resetChallenges(form);
                     return;
                 }
 
@@ -653,12 +676,12 @@ var ctcAjaxUrl = '<?php echo esc_url( admin_url('admin-ajax.php') ); ?>';
                         slot.innerHTML = '';
                     }
                 } else {
-                    resetTurnstile(form);
+                    resetChallenges(form);
                 }
             })
             .catch(function() {
                 alert('Error: Unable to post comment');
-                resetTurnstile(form);
+                resetChallenges(form);
             })
             .finally(function() {
                 if (submit) {

@@ -249,12 +249,17 @@ function cotlas_panel_process_saves() {
 		'ctap_save_sec_login_protection' => array(
 			'page' => 'cotlas-security-settings',
 			'map'  => array(
-				'cotlas_sec_account_lockout'    => 'checkbox',
-				'cotlas_sec_user_enumeration'   => 'checkbox',
-				'cotlas_sec_login_redirect'     => 'checkbox',
-				'cotlas_sec_rightclick_guard'   => 'checkbox',
-				'cotlas_sec_single_session'     => 'checkbox',
-				'cotlas_sec_session_timeout'    => 'checkbox',
+				'cotlas_sec_account_lockout'          => 'checkbox',
+				'cotlas_sec_lockout_max_attempts'     => 'cotlas_sanitize_lockout_max_attempts',
+				'cotlas_sec_lockout_duration_minutes' => 'cotlas_sanitize_lockout_duration_minutes',
+				'cotlas_sec_lockout_lock_ip'          => 'checkbox',
+				'cotlas_sec_user_enumeration'         => 'checkbox',
+				'cotlas_sec_login_redirect'           => 'checkbox',
+				'cotlas_sec_rightclick_guard'         => 'checkbox',
+				'cotlas_sec_single_session'           => 'checkbox',
+				'cotlas_sec_session_timeout'          => 'checkbox',
+				'cotlas_sec_session_lifetime_hours'   => 'cotlas_sanitize_session_lifetime_hours',
+				'cotlas_sec_session_idle_minutes'     => 'cotlas_sanitize_session_idle_minutes',
 			),
 		),
 		'ctap_save_sec_form_hardening' => array(
@@ -933,6 +938,42 @@ function cotlas_sanitize_css( $css ) {
 	return $css;
 }
 
+/** Sanitize the account lockout max-attempts setting (1–50, default 5). */
+function cotlas_sanitize_lockout_max_attempts( $value ) {
+	$value = absint( $value );
+	if ( $value < 1 ) {
+		return 5;
+	}
+	return min( $value, 50 );
+}
+
+/** Sanitize the account lockout duration in minutes (1–1440, default 15). */
+function cotlas_sanitize_lockout_duration_minutes( $value ) {
+	$value = absint( $value );
+	if ( $value < 1 ) {
+		return 15;
+	}
+	return min( $value, 1440 );
+}
+
+/** Sanitize the absolute session lifetime in hours (1–168, default 8). */
+function cotlas_sanitize_session_lifetime_hours( $value ) {
+	$value = absint( $value );
+	if ( $value < 1 ) {
+		return 8;
+	}
+	return min( $value, 168 );
+}
+
+/** Sanitize the idle session timeout in minutes (1–1440, default 30). */
+function cotlas_sanitize_session_idle_minutes( $value ) {
+	$value = absint( $value );
+	if ( $value < 1 ) {
+		return 30;
+	}
+	return min( $value, 1440 );
+}
+
 /** Open the page wrapper + gradient header. */
 function ctap_page_open( $title, $dashicon, $desc ) {
 	echo '<div class="wrap ctap-wrap">';
@@ -1022,12 +1063,16 @@ function ctap_field( $label, $input_html, $desc = '' ) {
 }
 
 /** Return a text/email/number input HTML string. */
-function ctap_input( $name, $placeholder = '', $type = 'text' ) {
+function ctap_input( $name, $placeholder = '', $type = 'text', $default = '' ) {
+	$value = get_option( $name, $default );
+	if ( null === $value || '' === $value ) {
+		$value = $default;
+	}
 	return sprintf(
 		'<input type="%s" name="%s" value="%s" placeholder="%s">',
 		esc_attr( $type ),
 		esc_attr( $name ),
-		esc_attr( get_option( $name, '' ) ),
+		esc_attr( $value ),
 		esc_attr( $placeholder )
 	);
 }
@@ -1216,7 +1261,7 @@ function cotlas_panel_page_login() {
 	ctap_section( 'Redirect After Registration' );
 	ctap_field( 'Redirect URL', ctap_input( 'cotlas_auth_redirect_register', '/' ), 'Relative path or full URL, e.g. <code>/welcome/</code> or <code>https://example.com/login/</code>. Empty means no redirect.' );
 	ctap_section( 'Rate Limiting' );
-	ctap_field( 'Max Login Attempts', ctap_input( 'cotlas_auth_rate_limit', '5', 'number' ), 'Failed attempts before a 15-minute lockout. Default: 5.' );
+	ctap_field( 'Max Login Attempts', ctap_input( 'cotlas_auth_rate_limit', '5', 'number', '5' ), 'Failed login attempts allowed per IP/account within 10 minutes on the custom login form. Successful logins reset the counter. When <strong>Account Lockout</strong> is enabled, its attempt limit and duration are used for login instead. Default: 5.' );
 	ctap_card_close();
 
 	ctap_card_open( 'Create Auth Pages', 'dashicons-admin-page' );
@@ -1842,12 +1887,17 @@ function cotlas_panel_page_security() {
 	ctap_form_open( 'ctap_save_sec_login_protection', 'login-protection' );
 	ctap_card_open( 'Login Protection', 'dashicons-lock' );
 	ctap_info( 'Harden the WordPress login flow against brute-force, enumeration, session hijacking and other common attack vectors.' );
-	ctap_toggle( 'cotlas_sec_account_lockout', 'Account Lockout', 'Locks an account (and its IP) for 15 minutes after 5 consecutive failed login attempts. Uses transients — works without custom database tables.', 0 );
-	ctap_toggle( 'cotlas_sec_user_enumeration', 'User Enumeration Prevention', 'Replaces all login/registration error messages with a generic "Invalid login credentials" to prevent username disclosure.', 0 );
+	ctap_toggle( 'cotlas_sec_account_lockout', 'Account Lockout', 'Locks an account after consecutive failed login attempts for the configured duration. Uses transients — works without custom database tables. CAPTCHA verification failures never count as failed attempts.', 0 );
+	ctap_field( 'Max Failed Attempts', ctap_input( 'cotlas_sec_lockout_max_attempts', '5', 'number', '5' ), 'Number of consecutive failed login attempts before the account is locked. Default: 5.' );
+	ctap_field( 'Lockout Duration (minutes)', ctap_input( 'cotlas_sec_lockout_duration_minutes', '15', 'number', '15' ), 'How long the account remains locked after reaching the failed-attempt limit. Default: 15 minutes.' );
+	ctap_toggle( 'cotlas_sec_lockout_lock_ip', 'Also Lock Client IP', 'When enabled, the client IP address is locked as well. Leave this off on sites behind a shared proxy or NAT, otherwise one failed attempt can lock out other users on the same IP.', 0 );
+	ctap_toggle( 'cotlas_sec_user_enumeration', 'User Enumeration Prevention', 'Replaces username/password login errors with a generic "Invalid login credentials" to prevent username disclosure. Lockout and CAPTCHA messages are preserved.', 0 );
 	ctap_toggle( 'cotlas_sec_login_redirect', 'Login Redirect Hardening', 'Validates and sanitises the redirect_to parameter on wp-login.php to prevent open-redirect attacks. Only same-origin destinations are allowed.', 0 );
 	ctap_toggle( 'cotlas_sec_rightclick_guard', 'Right-Click Guard on Login', 'Disables the browser context menu (right-click) on wp-login.php and on frontend pages containing Cotlas login/register forms.', 0 );
 	ctap_toggle( 'cotlas_sec_single_session', 'Single Session per User', 'Automatically destroys all other active sessions when a user logs in. Each user can only have one active session at a time.', 0 );
-	ctap_toggle( 'cotlas_sec_session_timeout', 'Session Timeout', 'Enforces an absolute 8-hour session lifetime and a 30-minute idle timeout. Background requests (Heartbeat, AJAX) do not extend idle time.', 0 );
+	ctap_toggle( 'cotlas_sec_session_timeout', 'Session Timeout', 'Enforces an absolute session lifetime and an idle timeout. Background requests (Heartbeat, AJAX) do not extend idle time.', 0 );
+	ctap_field( 'Session Lifetime (hours)', ctap_input( 'cotlas_sec_session_lifetime_hours', '8', 'number', '8' ), 'Maximum total session length regardless of activity. Default: 8 hours.' );
+	ctap_field( 'Idle Timeout (minutes)', ctap_input( 'cotlas_sec_session_idle_minutes', '30', 'number', '30' ), 'Logs the user out after this many minutes without interaction. Default: 30 minutes.' );
 	ctap_card_close();
 	ctap_form_close();
 	ctap_pane_close();

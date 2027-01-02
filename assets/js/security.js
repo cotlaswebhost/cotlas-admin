@@ -10,12 +10,12 @@
         // Honeypot field validation
         // This is a placeholder - implement your honeypot logic here
         
-        // Example: Hide honeypot fields on page load
-        $('input[name="cc-city"]').closest('p').hide();
+        // Hide honeypot fields on page load
+        $('input[name="cotlas_hp_9f2c"]').closest('p').hide();
         
-        // Example: Validate honeypot on form submission
+        // Validate honeypot on form submission
         $('form').on('submit', function(e) {
-            var honeypot = $(this).find('input[name="cc-city"]').val();
+            var honeypot = $(this).find('input[name="cotlas_hp_9f2c"]').val();
             if (honeypot && honeypot.trim() !== '') {
                 e.preventDefault();
                 alert('Bot detection triggered');

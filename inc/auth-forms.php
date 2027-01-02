@@ -78,10 +78,11 @@ function cotlas_auth_honeypot_field() {
     if ( ! get_option( 'cotlas_auth_honeypot', 0 ) ) {
         return '';
     }
+    $field = cotlas_honeypot_field_name();
     // Visually hidden from humans; bots fill it; tabindex=-1 prevents focus
     return '<div class="cotlas-hp" aria-hidden="true">'
-         . '<label for="cotlas-hp-city">City</label>'
-         . '<input type="text" id="cotlas-hp-city" name="cc-city" value="" autocomplete="off" tabindex="-1" />'
+         . '<label for="' . esc_attr( $field ) . '">Leave this field empty</label>'
+         . '<input type="text" id="' . esc_attr( $field ) . '" name="' . esc_attr( $field ) . '" value="" autocomplete="off" tabindex="-1" />'
          . '</div>';
 }
 

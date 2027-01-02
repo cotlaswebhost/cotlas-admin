@@ -55,6 +55,10 @@
             e.preventDefault();
             handleSubmit(form);
         });
+
+        // Render any CAPTCHA containers that were injected after initial load.
+        if (typeof window.cotlasRenderTurnstile === 'function') window.cotlasRenderTurnstile();
+        if (typeof window.cotlasRenderHcaptcha === 'function') window.cotlasRenderHcaptcha();
     }
 
     // ── Handle submit ────────────────────────────────────────────────────
@@ -104,7 +108,7 @@
                         // Non-redirect success or delayed redirect (register, forgot password)
                         showMsg(msgBox, payload.message, 'success');
                         form.reset();
-                        resetTurnstile(form);
+                        resetChallenges(form);
                     }
 
                     if (payload.redirect) {
@@ -121,12 +125,16 @@
                 } else {
                     var msg = (res.data && res.data.message) ? res.data.message : 'An error occurred.';
                     showMsg(msgBox, msg, 'error');
-                    resetTurnstile(form);
+                    resetChallenges(form);
                 }
             })
-            .catch(function () {
+            .catch(function (err) {
                 restoreBtn(btn, btnText, spinner);
-                showMsg(msgBox, cfg.i18n.connectionError || 'Connection error. Please try again.', 'error');
+                var isCaptchaError = err && err.message === 'recaptcha-unavailable';
+                var fallback = isCaptchaError
+                    ? 'Security check could not be loaded. Please check your connection and try again.'
+                    : (cfg.i18n.connectionError || 'Connection error. Please try again.');
+                showMsg(msgBox, fallback, 'error');
             });
     }
 
@@ -172,22 +180,24 @@
         });
     });
 
-    function resetTurnstile(form) {
-        if (typeof window.turnstile === 'undefined') return;
-        var widget = form.querySelector('.cf-turnstile');
-        if (widget) {
-            window.turnstile.reset(widget);
-        }
+    function resetChallenges(form) {
+        if (typeof window.cotlasResetTurnstile === 'function') window.cotlasResetTurnstile(form);
+        if (typeof window.cotlasResetHcaptcha === 'function') window.cotlasResetHcaptcha(form);
     }
 
     function refreshRecaptchaToken(form) {
         var input = form.querySelector('.cotlas-recaptcha-v3-response');
         if (!input) return Promise.resolve();
+        var action = input.getAttribute('data-recaptcha-action') || 'cotlas_auth';
+        if (typeof window.cotlasGetRecaptchaToken === 'function') {
+            return window.cotlasGetRecaptchaToken(action).then(function (token) {
+                input.value = token;
+            });
+        }
         var siteKey = window.cotlasRecaptchaV3SiteKey || cfg.recaptchaSiteKey;
         if (!window.grecaptcha || !siteKey) {
             return Promise.reject(new Error('recaptcha-unavailable'));
         }
-        var action = input.getAttribute('data-recaptcha-action') || 'cotlas_auth';
         return new Promise(function (resolve, reject) {
             window.grecaptcha.ready(function () {
                 window.grecaptcha.execute(siteKey, { action: action })

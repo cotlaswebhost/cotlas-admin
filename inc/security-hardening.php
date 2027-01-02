@@ -26,12 +26,118 @@ defined( 'ABSPATH' ) || exit;
 
 /* ── Account Lockout ────────────────────────────────────────────────────── */
 
-if ( ! defined( 'COTLAS_LOCKOUT_MAX_ATTEMPTS' ) ) {
-	define( 'COTLAS_LOCKOUT_MAX_ATTEMPTS', 5 );
+if ( ! function_exists( 'cotlas_lockout_max_attempts' ) ) {
+	function cotlas_lockout_max_attempts() {
+		$attempts = (int) get_option( 'cotlas_sec_lockout_max_attempts', 5 );
+		return $attempts > 0 ? $attempts : 5;
+	}
 }
 
-if ( ! defined( 'COTLAS_LOCKOUT_WINDOW_SECONDS' ) ) {
-	define( 'COTLAS_LOCKOUT_WINDOW_SECONDS', 15 * MINUTE_IN_SECONDS );
+if ( ! function_exists( 'cotlas_lockout_duration_minutes' ) ) {
+	function cotlas_lockout_duration_minutes() {
+		$minutes = (int) get_option( 'cotlas_sec_lockout_duration_minutes', 15 );
+		return $minutes > 0 ? $minutes : 15;
+	}
+}
+
+if ( ! function_exists( 'cotlas_lockout_window_seconds' ) ) {
+	function cotlas_lockout_window_seconds() {
+		return cotlas_lockout_duration_minutes() * MINUTE_IN_SECONDS;
+	}
+}
+
+if ( ! function_exists( 'cotlas_lockout_ip_lock_enabled' ) ) {
+	function cotlas_lockout_ip_lock_enabled() {
+		return (bool) get_option( 'cotlas_sec_lockout_lock_ip', 0 );
+	}
+}
+
+if ( ! function_exists( 'cotlas_lockout_message' ) ) {
+	function cotlas_lockout_message() {
+		$minutes = cotlas_lockout_duration_minutes();
+		return sprintf(
+			/* translators: %d: lockout duration in minutes. */
+			_n(
+				'Too many failed login attempts. Please try again in %d minute.',
+				'Too many failed login attempts. Please try again in %d minutes.',
+				$minutes,
+				'cotlas-admin'
+			),
+			$minutes
+		);
+	}
+}
+
+if ( ! function_exists( 'cotlas_auth_error_code_is_challenge' ) ) {
+	/**
+	 * Whether an authentication error came from CAPTCHA / challenge verification.
+	 *
+	 * Challenge failures must never count as failed login attempts, otherwise a
+	 * missing or blocked CAPTCHA script locks out users with valid credentials.
+	 *
+	 * @param string $code WP_Error code.
+	 * @return bool
+	 */
+	function cotlas_auth_error_code_is_challenge( $code ) {
+		$code = strtolower( (string) $code );
+		if ( $code === '' ) {
+			return false;
+		}
+		if ( strpos( $code, 'captcha' ) !== false ) {
+			return true;
+		}
+		return (bool) preg_match( '/^(turnstile|recaptcha|math_captcha)_/', $code );
+	}
+}
+
+if ( ! function_exists( 'cotlas_auth_message_is_challenge' ) ) {
+	/**
+	 * Whether an error message belongs to CAPTCHA / challenge verification.
+	 *
+	 * @param string $message Error message HTML/text.
+	 * @return bool
+	 */
+	function cotlas_auth_message_is_challenge( $message ) {
+		$message = strtolower( wp_strip_all_tags( html_entity_decode( (string) $message, ENT_QUOTES, 'UTF-8' ) ) );
+		if ( $message === '' ) {
+			return false;
+		}
+		foreach ( array( 'captcha', 'turnstile', 'security question', 'verify you are human' ) as $needle ) {
+			if ( strpos( $message, $needle ) !== false ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+if ( ! function_exists( 'cotlas_lockout_error_counts_as_failure' ) ) {
+	/**
+	 * Whether a login failure error should increment the lockout counter.
+	 *
+	 * Only real credential failures count. CAPTCHA errors, lockout notices and
+	 * empty-field errors are excluded.
+	 *
+	 * @param mixed $error WP_Error passed to wp_login_failed.
+	 * @return bool
+	 */
+	function cotlas_lockout_error_counts_as_failure( $error ) {
+		if ( ! ( $error instanceof WP_Error ) ) {
+			return true;
+		}
+		$code = (string) $error->get_error_code();
+		if ( $code === '' ) {
+			return true;
+		}
+		if ( cotlas_auth_error_code_is_challenge( $code ) ) {
+			return false;
+		}
+		return in_array(
+			$code,
+			array( 'invalid_username', 'invalid_email', 'incorrect_password', 'authentication_failed' ),
+			true
+		);
+	}
 }
 
 if ( ! function_exists( 'cotlas_lockout_normalize_identifier' ) ) {
@@ -78,21 +184,43 @@ if ( ! function_exists( 'cotlas_lockout_resolve_identifiers' ) ) {
 			return $identifiers;
 		}
 
-		$identifiers[] = $normalized;
-
 		$user = false;
 		if ( is_email( $normalized ) ) {
 			$user = get_user_by( 'email', $normalized );
 		} else {
-			$user = get_user_by( 'login', $normalized );
-			if ( ! $user && strpos( $normalized, '@') !== false ) {
+			$maybe_login = is_string( $raw_identifier ) ? trim( $raw_identifier ) : '';
+			if ( $maybe_login !== '' ) {
+				$user = get_user_by( 'login', $maybe_login );
+			}
+			if ( ! $user ) {
+				$user = get_user_by( 'login', $normalized );
+			}
+			if ( ! $user && strpos( $normalized, '@' ) !== false ) {
 				$user = get_user_by( 'email', $normalized );
 			}
 		}
 
-		if ( $user instanceof WP_User ) {
-			$identifiers[] = cotlas_lockout_normalize_identifier( $user->user_login );
-			$identifiers[] = cotlas_lockout_normalize_identifier( $user->user_email );
+		// Only real accounts can be locked. With IP locking enabled,
+		// cotlas_lockout_resolve_all_identifiers() adds the IP identifier
+		// independently for unknown usernames.
+		if ( ! ( $user instanceof WP_User ) ) {
+			return $identifiers;
+		}
+
+		$identifiers[] = $normalized;
+		$identifiers[] = cotlas_lockout_normalize_identifier( $user->user_login );
+		$identifiers[] = cotlas_lockout_normalize_identifier( $user->user_email );
+
+		return array_values( array_unique( array_filter( $identifiers ) ) );
+	}
+}
+
+if ( ! function_exists( 'cotlas_lockout_resolve_all_identifiers' ) ) {
+	function cotlas_lockout_resolve_all_identifiers( $raw_identifier ) {
+		$identifiers = cotlas_lockout_resolve_identifiers( $raw_identifier );
+
+		if ( cotlas_lockout_ip_lock_enabled() ) {
+			$identifiers[] = cotlas_lockout_get_ip_identifier();
 		}
 
 		return array_values( array_unique( array_filter( $identifiers ) ) );
@@ -113,7 +241,7 @@ if ( ! function_exists( 'cotlas_lockout_get_state' ) ) {
 
 if ( ! function_exists( 'cotlas_lockout_set_state' ) ) {
 	function cotlas_lockout_set_state( $identifier, array $state ) {
-		set_transient( cotlas_lockout_key( $identifier ), $state, COTLAS_LOCKOUT_WINDOW_SECONDS );
+		set_transient( cotlas_lockout_key( $identifier ), $state, cotlas_lockout_window_seconds() );
 	}
 }
 
@@ -128,9 +256,7 @@ if ( ! function_exists( 'cotlas_lockout_clear_identifier' ) ) {
 
 if ( ! function_exists( 'cotlas_lockout_is_locked' ) ) {
 	function cotlas_lockout_is_locked( $raw_identifier ) {
-		$identifiers  = cotlas_lockout_resolve_identifiers( $raw_identifier );
-		$identifiers[] = cotlas_lockout_get_ip_identifier();
-		$identifiers   = array_values( array_unique( array_filter( $identifiers ) ) );
+		$identifiers = cotlas_lockout_resolve_all_identifiers( $raw_identifier );
 
 		foreach ( $identifiers as $identifier ) {
 			$state = cotlas_lockout_get_state( $identifier );
@@ -147,15 +273,16 @@ if ( ! function_exists( 'cotlas_lockout_is_locked' ) ) {
 
 if ( ! function_exists( 'cotlas_lockout_register_failure' ) ) {
 	function cotlas_lockout_register_failure( $raw_identifier ) {
-		$identifiers  = cotlas_lockout_resolve_identifiers( $raw_identifier );
-		$identifiers[] = cotlas_lockout_get_ip_identifier();
-		$identifiers   = array_values( array_unique( array_filter( $identifiers ) ) );
+		$identifiers = cotlas_lockout_resolve_all_identifiers( $raw_identifier );
 
 		if ( empty( $identifiers ) ) {
 			return;
 		}
 
-		$now = time();
+		$max_attempts = cotlas_lockout_max_attempts();
+		$window       = cotlas_lockout_window_seconds();
+		$now          = time();
+
 		foreach ( $identifiers as $identifier ) {
 			$state = cotlas_lockout_get_state( $identifier );
 			if ( $state['locked_until'] > $now ) {
@@ -165,9 +292,9 @@ if ( ! function_exists( 'cotlas_lockout_register_failure' ) ) {
 				$state = array( 'count' => 0, 'locked_until' => 0 );
 			}
 			$state['count']++;
-			if ( $state['count'] >= COTLAS_LOCKOUT_MAX_ATTEMPTS ) {
-				$state['locked_until'] = $now + COTLAS_LOCKOUT_WINDOW_SECONDS;
-				$state['count']        = COTLAS_LOCKOUT_MAX_ATTEMPTS;
+			if ( $state['count'] >= $max_attempts ) {
+				$state['locked_until'] = $now + $window;
+				$state['count']        = $max_attempts;
 			}
 			cotlas_lockout_set_state( $identifier, $state );
 		}
@@ -194,7 +321,7 @@ if ( ! function_exists( 'cotlas_lockout_prevent_locked_login' ) ) {
 			return $user;
 		}
 		if ( cotlas_lockout_is_locked( $username ) ) {
-			return new WP_Error( 'cotlas_account_locked', __( 'Too many failed login attempts. Please try again in 15 minutes.', 'cotlas-admin' ) );
+			return new WP_Error( 'cotlas_account_locked', cotlas_lockout_message() );
 		}
 		return $user;
 	}
@@ -206,14 +333,17 @@ if ( ! function_exists( 'cotlas_lockout_enforce_after_auth' ) ) {
 			return $user;
 		}
 		if ( cotlas_lockout_is_locked( $username ) ) {
-			return new WP_Error( 'cotlas_account_locked', __( 'Too many failed login attempts. Please try again in 15 minutes.', 'cotlas-admin' ) );
+			return new WP_Error( 'cotlas_account_locked', cotlas_lockout_message() );
 		}
 		return $user;
 	}
 }
 
 if ( ! function_exists( 'cotlas_lockout_on_failed_login' ) ) {
-	function cotlas_lockout_on_failed_login( $username ) {
+	function cotlas_lockout_on_failed_login( $username, $error = null ) {
+		if ( ! cotlas_lockout_error_counts_as_failure( $error ) ) {
+			return;
+		}
 		cotlas_lockout_register_failure( $username );
 	}
 }
@@ -221,7 +351,7 @@ if ( ! function_exists( 'cotlas_lockout_on_failed_login' ) ) {
 function cotlas_sec_hook_account_lockout() {
 	add_filter( 'authenticate', 'cotlas_lockout_prevent_locked_login', 5, 3 );
 	add_filter( 'authenticate', 'cotlas_lockout_enforce_after_auth', 99, 3 );
-	add_action( 'wp_login_failed', 'cotlas_lockout_on_failed_login', 10, 1 );
+	add_action( 'wp_login_failed', 'cotlas_lockout_on_failed_login', 10, 2 );
 	add_action( 'wp_login', 'cotlas_lockout_clear_for_user', 10, 2 );
 }
 
@@ -238,7 +368,14 @@ if ( ! function_exists( 'cotlas_user_enum_genericize_auth_error' ) ) {
 		if ( ! ( $user instanceof WP_Error ) ) {
 			return $user;
 		}
-		if ( $user->get_error_code() === 'cotlas_account_locked' ) {
+		$code = (string) $user->get_error_code();
+
+		// Keep lockout and CAPTCHA errors intact so users know why the attempt
+		// was rejected instead of seeing "Invalid login credentials.".
+		if ( $code === 'cotlas_account_locked' || cotlas_auth_error_code_is_challenge( $code ) ) {
+			return $user;
+		}
+		if ( ! in_array( $code, array( 'invalid_username', 'invalid_email', 'incorrect_password' ), true ) ) {
 			return $user;
 		}
 		return new WP_Error( 'authentication_failed', cotlas_user_enum_generic_error_text() );
@@ -247,12 +384,26 @@ if ( ! function_exists( 'cotlas_user_enum_genericize_auth_error' ) ) {
 
 if ( ! function_exists( 'cotlas_user_enum_login_errors' ) ) {
 	function cotlas_user_enum_login_errors( $errors ) {
-		if ( is_string( $errors ) && $errors !== '' ) {
-			if ( stripos( $errors, 'Too many failed login attempts' ) !== false ) {
-				return $errors;
+		if ( ! is_string( $errors ) || $errors === '' ) {
+			return $errors;
+		}
+		if ( stripos( $errors, 'Too many failed login attempts' ) !== false || cotlas_auth_message_is_challenge( $errors ) ) {
+			return $errors;
+		}
+		$leaking_markers = array(
+			'is not registered on this site',
+			'unknown email address',
+			'unknown username',
+			'the password you entered for the username',
+			'invalid username',
+			'invalid email',
+		);
+		foreach ( $leaking_markers as $marker ) {
+			if ( stripos( $errors, $marker ) !== false ) {
+				return cotlas_user_enum_generic_error_text();
 			}
 		}
-		return cotlas_user_enum_generic_error_text();
+		return $errors;
 	}
 }
 
@@ -472,17 +623,23 @@ function cotlas_sec_hook_single_session() {
 
 /* ── Session Timeout ────────────────────────────────────────────────────── */
 
-if ( ! defined( 'COTLAS_SESSION_ABSOLUTE_TTL' ) ) {
-	define( 'COTLAS_SESSION_ABSOLUTE_TTL', 8 * HOUR_IN_SECONDS );
+if ( ! function_exists( 'cotlas_session_timeout_absolute_ttl' ) ) {
+	function cotlas_session_timeout_absolute_ttl() {
+		$hours = (int) get_option( 'cotlas_sec_session_lifetime_hours', 8 );
+		return ( $hours > 0 ? $hours : 8 ) * HOUR_IN_SECONDS;
+	}
 }
 
-if ( ! defined( 'COTLAS_SESSION_IDLE_TTL' ) ) {
-	define( 'COTLAS_SESSION_IDLE_TTL', 30 * MINUTE_IN_SECONDS );
+if ( ! function_exists( 'cotlas_session_timeout_idle_ttl' ) ) {
+	function cotlas_session_timeout_idle_ttl() {
+		$minutes = (int) get_option( 'cotlas_sec_session_idle_minutes', 30 );
+		return ( $minutes > 0 ? $minutes : 30 ) * MINUTE_IN_SECONDS;
+	}
 }
 
 if ( ! function_exists( 'cotlas_session_timeout_cookie_expiry' ) ) {
 	function cotlas_session_timeout_cookie_expiry( $length, $user_id, $remember ) {
-		return COTLAS_SESSION_ABSOLUTE_TTL;
+		return cotlas_session_timeout_absolute_ttl();
 	}
 }
 
@@ -604,7 +761,7 @@ if ( ! function_exists( 'cotlas_session_timeout_enforce_idle' ) ) {
 		$now         = time();
 		$last_active = (int) get_user_meta( $user_id, $key, true );
 
-		if ( $last_active > 0 && ( $now - $last_active ) > COTLAS_SESSION_IDLE_TTL ) {
+		if ( $last_active > 0 && ( $now - $last_active ) > cotlas_session_timeout_idle_ttl() ) {
 			wp_logout();
 			if ( cotlas_session_timeout_is_api_request() ) {
 				// API consumers (block editor, admin-ajax) expect JSON and

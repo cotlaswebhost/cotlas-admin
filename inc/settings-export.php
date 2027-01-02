@@ -84,7 +84,7 @@ class Cotlas_Settings_Export {
 			$settings = self::collect_settings();
 			$export = array(
 				'plugin'    => 'cotlas-admin',
-				'version'   => defined( 'COTLAS_ADMIN_VERSION' ) ? COTLAS_ADMIN_VERSION : '2.6.0',
+				'version'   => defined( 'COTLAS_ADMIN_VERSION' ) ? COTLAS_ADMIN_VERSION : '3.1.11',
 				'exported'  => gmdate( 'Y-m-d H:i:s' ),
 				'site_url'  => home_url( '/' ),
 				'settings'  => $settings,

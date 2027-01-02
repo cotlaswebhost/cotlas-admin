@@ -108,11 +108,142 @@ function cotlas_enqueue_recaptcha_v3_if_needed() {
 		'window.cotlasRecaptchaV3SiteKey=' . wp_json_encode( $site_key ) . ';',
 		'before'
 	);
-	wp_add_inline_script(
-		'google-recaptcha-v3',
-		"(function(){function bind(f){if(!f||f.dataset.cotlasRecaptchaBound||f.matches('[data-cotlas-form],.ctc-form'))return;var i=f.querySelector('.cotlas-recaptcha-v3-response');if(!i)return;f.dataset.cotlasRecaptchaBound='1';f.addEventListener('submit',function(e){if(i.value)return;e.preventDefault();if(!window.grecaptcha||!window.cotlasRecaptchaV3SiteKey){f.submit();return;}window.grecaptcha.ready(function(){window.grecaptcha.execute(window.cotlasRecaptchaV3SiteKey,{action:i.getAttribute('data-recaptcha-action')||'submit'}).then(function(t){i.value=t;f.submit();});});});}document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('form').forEach(bind);});})();",
-		'after'
-	);
+	$script = <<<'JS'
+(function () {
+  var siteKey = window.cotlasRecaptchaV3SiteKey;
+  if (!siteKey) return;
+  var loaderPromise = null;
+
+  function waitForRecaptcha(ms) {
+    return new Promise(function (resolve) {
+      var start = Date.now();
+      (function poll() {
+        if (window.grecaptcha && typeof window.grecaptcha.ready === 'function') {
+          resolve(window.grecaptcha);
+          return;
+        }
+        if (Date.now() - start >= ms) {
+          resolve(null);
+          return;
+        }
+        setTimeout(poll, 150);
+      })();
+    });
+  }
+
+  function injectRecaptcha() {
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(siteKey);
+      script.async = true;
+      script.defer = true;
+      script.setAttribute('data-cotlas-recaptcha-fallback', '1');
+      var settled = false;
+      function done(ok) {
+        if (settled) return;
+        settled = true;
+        if (ok && window.grecaptcha && typeof window.grecaptcha.ready === 'function') {
+          resolve(window.grecaptcha);
+        } else {
+          reject(new Error('recaptcha-unavailable'));
+        }
+      }
+      script.onload = function () { done(true); };
+      script.onerror = function () { done(false); };
+      document.head.appendChild(script);
+      setTimeout(function () { if (!settled) done(false); }, 10000);
+    });
+  }
+
+  function getRecaptcha() {
+    if (window.grecaptcha && typeof window.grecaptcha.ready === 'function') {
+      return Promise.resolve(window.grecaptcha);
+    }
+    if (!loaderPromise) {
+      loaderPromise = waitForRecaptcha(5000).then(function (g) {
+        return g || injectRecaptcha();
+      }).catch(function (err) {
+        loaderPromise = null;
+        throw err;
+      });
+    }
+    return loaderPromise;
+  }
+
+  window.cotlasGetRecaptchaToken = function (action) {
+    return getRecaptcha().then(function (g) {
+      return new Promise(function (resolve, reject) {
+        g.ready(function () {
+          g.execute(siteKey, { action: action || 'submit' }).then(function (token) {
+            if (!token) {
+              reject(new Error('recaptcha-unavailable'));
+              return;
+            }
+            resolve(token);
+          }).catch(function () {
+            reject(new Error('recaptcha-unavailable'));
+          });
+        });
+      });
+    });
+  };
+
+  function showError(form, message) {
+    var box = form.querySelector('.cotlas-captcha-error');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'cotlas-captcha-error';
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'margin:8px 0;padding:6px 10px;border-left:4px solid #d63638;background:#fcf0f1;color:#1d2327;font-size:13px;';
+      var submit = form.querySelector('input[type="submit"],button[type="submit"]');
+      if (submit && submit.parentNode) {
+        submit.parentNode.insertBefore(box, submit);
+      } else {
+        form.appendChild(box);
+      }
+    }
+    box.textContent = message;
+  }
+
+  function clearError(form) {
+    var box = form.querySelector('.cotlas-captcha-error');
+    if (box && box.parentNode) {
+      box.parentNode.removeChild(box);
+    }
+  }
+
+  function handleSubmit(event) {
+    var form = event.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var input = form.querySelector('.cotlas-recaptcha-v3-response');
+    if (!input) return;
+    if (form.matches('[data-cotlas-form], .ctc-form')) return;
+    if (form.getAttribute('data-cotlas-recaptcha-busy') === '1') {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    form.setAttribute('data-cotlas-recaptcha-busy', '1');
+    clearError(form);
+    input.value = '';
+    window.cotlasGetRecaptchaToken(input.getAttribute('data-recaptcha-action') || 'submit').then(function (token) {
+      input.value = token;
+      form.removeAttribute('data-cotlas-recaptcha-busy');
+      if (typeof HTMLFormElement.prototype.submit === 'function') {
+        HTMLFormElement.prototype.submit.call(form);
+      } else {
+        form.submit();
+      }
+    }).catch(function () {
+      form.removeAttribute('data-cotlas-recaptcha-busy');
+      showError(form, 'Security check could not be loaded. Please check your connection and try again.');
+    });
+  }
+
+  document.addEventListener('submit', handleSubmit, true);
+})();
+JS;
+	wp_add_inline_script( 'google-recaptcha-v3', $script, 'before' );
 }
 
 /**
@@ -136,14 +267,159 @@ function cotlas_enqueue_challenge_scripts() {
 	}
 
 	if ( isset( $active['turnstile'] ) ) {
-		wp_enqueue_script( 'cf-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true );
+		wp_enqueue_script(
+			'cf-turnstile',
+			'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
+			array(),
+			null,
+			true
+		);
+		$turnstile_script = <<<'JS'
+(function () {
+  var retryTimer = null;
+  var retries = 0;
+
+  function renderAll() {
+    if (!window.turnstile || typeof window.turnstile.render !== 'function') {
+      if (document.querySelector('.cf-turnstile') && !retryTimer && retries < 50) {
+        retries++;
+        retryTimer = setTimeout(function () {
+          retryTimer = null;
+          renderAll();
+        }, 300);
+      }
+      return;
+    }
+    document.querySelectorAll('.cf-turnstile').forEach(function (el) {
+      if (el.getAttribute('data-cotlas-turnstile-rendered') === '1') return;
+      var sitekey = el.getAttribute('data-sitekey');
+      if (!sitekey) return;
+      el.setAttribute('data-cotlas-turnstile-rendered', '1');
+      try {
+        var widgetId = window.turnstile.render(el, { sitekey: sitekey });
+        if (widgetId) el.setAttribute('data-cotlas-widget-id', widgetId);
+      } catch (e) {
+        el.removeAttribute('data-cotlas-turnstile-rendered');
+      }
+    });
+  }
+
+  window.cotlasRenderTurnstile = renderAll;
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderAll);
+  } else {
+    renderAll();
+  }
+  window.addEventListener('load', renderAll);
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (evt) {
+    document.addEventListener(evt, function () {
+      retries = 0;
+      renderAll();
+    }, { once: true, passive: true });
+  });
+
+  window.cotlasResetTurnstile = function (form) {
+    var widget = form && form.querySelector('.cf-turnstile');
+    if (!widget || !window.turnstile || typeof window.turnstile.reset !== 'function') return;
+    var widgetId = widget.getAttribute('data-cotlas-widget-id');
+    try {
+      if (widgetId) {
+        window.turnstile.reset(widgetId);
+      } else {
+        window.turnstile.reset(widget);
+      }
+    } catch (e) {}
+  };
+})();
+JS;
+		wp_add_inline_script( 'cf-turnstile', $turnstile_script, 'before' );
 	}
 
 	if ( isset( $active['hcaptcha'] ) ) {
-		// Auto-render mode: hCaptcha scans for .h-captcha divs on load, so no hcaptcha.render() call is needed.
-		wp_enqueue_script( 'hcaptcha', 'https://js.hcaptcha.com/1/api.js', array(), null, true );
+		wp_enqueue_script(
+			'hcaptcha',
+			'https://js.hcaptcha.com/1/api.js?render=explicit',
+			array(),
+			null,
+			true
+		);
+		$hcaptcha_script = <<<'JS'
+(function () {
+  var retryTimer = null;
+  var retries = 0;
+
+  function renderAll() {
+    if (!window.hcaptcha || typeof window.hcaptcha.render !== 'function') {
+      if (document.querySelector('.h-captcha') && !retryTimer && retries < 50) {
+        retries++;
+        retryTimer = setTimeout(function () {
+          retryTimer = null;
+          renderAll();
+        }, 300);
+      }
+      return;
+    }
+    document.querySelectorAll('.h-captcha').forEach(function (el) {
+      if (el.getAttribute('data-cotlas-hcaptcha-rendered') === '1') return;
+      var sitekey = el.getAttribute('data-sitekey');
+      if (!sitekey) return;
+      el.setAttribute('data-cotlas-hcaptcha-rendered', '1');
+      try {
+        var widgetId = window.hcaptcha.render(el, { sitekey: sitekey });
+        if (widgetId) el.setAttribute('data-cotlas-widget-id', widgetId);
+      } catch (e) {
+        el.removeAttribute('data-cotlas-hcaptcha-rendered');
+      }
+    });
+  }
+
+  window.cotlasRenderHcaptcha = renderAll;
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderAll);
+  } else {
+    renderAll();
+  }
+  window.addEventListener('load', renderAll);
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (evt) {
+    document.addEventListener(evt, function () {
+      retries = 0;
+      renderAll();
+    }, { once: true, passive: true });
+  });
+
+  window.cotlasResetHcaptcha = function (form) {
+    var widget = form && form.querySelector('.h-captcha');
+    if (!widget || !window.hcaptcha || typeof window.hcaptcha.reset !== 'function') return;
+    var widgetId = widget.getAttribute('data-cotlas-widget-id');
+    try {
+      if (widgetId) {
+        window.hcaptcha.reset(widgetId);
+      } else {
+        window.hcaptcha.reset(widget);
+      }
+    } catch (e) {}
+  };
+})();
+JS;
+		wp_add_inline_script( 'hcaptcha', $hcaptcha_script, 'before' );
 	}
 }
+
+/**
+ * Prevent JS optimisation plugins from deferring/delaying the CAPTCHA
+ * scripts, which otherwise leaves widgets unrendered on mobile.
+ */
+function cotlas_challenge_script_attributes( $tag, $handle, $src ) {
+	if ( in_array( $handle, array( 'google-recaptcha-v3', 'cf-turnstile', 'hcaptcha' ), true ) ) {
+		$attributes = ' data-no-defer="1" data-no-optimize="1" data-no-minify="1" data-no-delay="1"';
+		if ( strpos( $tag, ' async' ) === false && strpos( $tag, ' defer' ) === false ) {
+			$attributes .= ' async';
+		}
+		$tag = str_replace( ' src', $attributes . ' src', $tag );
+	}
+	return $tag;
+}
+add_filter( 'script_loader_tag', 'cotlas_challenge_script_attributes', 10, 3 );
 add_action( 'login_enqueue_scripts', 'cotlas_enqueue_challenge_scripts' );
 add_action( 'wp_enqueue_scripts', 'cotlas_enqueue_challenge_scripts' );
 
@@ -161,7 +437,9 @@ function cotlas_verify_recaptcha_v3( $expected_action = '' ) {
 
 	$secret_key = get_option( 'recaptcha_v3_secret_key' );
 	if ( empty( $secret_key ) ) {
-		$results[ $token_key ] = new WP_Error( 'recaptcha_misconfigured', __( '<strong>ERROR</strong>: reCAPTCHA is not configured correctly.', 'cotlas-admin' ) );
+		// Fail open like Turnstile/hCaptcha to avoid locking users out when the
+		// secret key is missing.
+		$results[ $token_key ] = true;
 		return $results[ $token_key ];
 	}
 

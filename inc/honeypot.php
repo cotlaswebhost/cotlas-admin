@@ -9,12 +9,25 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Name of the invisible honeypot field.
+ *
+ * Deliberately does not resemble a real form field ("city", "website", etc.)
+ * so mobile browser address/password autofill cannot accidentally populate it.
+ *
+ * @return string
+ */
+function cotlas_honeypot_field_name() {
+	return 'cotlas_hp_9f2c';
+}
+
+/**
  * Whether the honeypot field came back filled. Bots fill it, humans never see it.
  *
  * @return bool
  */
 function cotlas_honeypot_is_filled() {
-	return isset( $_POST['cc-city'] ) && ! empty( $_POST['cc-city'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	$field = cotlas_honeypot_field_name();
+	return isset( $_POST[ $field ] ) && ! empty( $_POST[ $field ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 }
 
 /**
@@ -53,7 +66,8 @@ function cotlas_add_honeypot_field() {
 		return;
 	}
 
-	echo '<p style="display:none;"><label for="cc-city">cc-city<input type="text" name="cc-city" id="cc-city" class="input" value="" autocomplete="off" /></label></p>';
+	$field = cotlas_honeypot_field_name();
+	echo '<p style="display:none;"><label for="' . esc_attr( $field ) . '">Leave this field empty<input type="text" name="' . esc_attr( $field ) . '" id="' . esc_attr( $field ) . '" class="input" value="" autocomplete="off" tabindex="-1" /></label></p>';
 }
 add_action( 'login_form', 'cotlas_add_honeypot_field' );
 add_action( 'register_form', 'cotlas_add_honeypot_field' );
@@ -66,6 +80,9 @@ add_action( 'register_form', 'cotlas_add_honeypot_field' );
  * @return mixed
  */
 function cotlas_honeypot_reject_default_form( $value ) {
+	if ( wp_doing_ajax() ) {
+		return $value;
+	}
 	if ( cotlas_honeypot_default_form_enabled() && cotlas_honeypot_is_filled() ) {
 		wp_redirect( home_url() );
 		exit;

@@ -3,7 +3,7 @@
  * Plugin Name: Cotlas Admin
  * Plugin URI:  https://cotlas.net
  * Description: Core admin customizations, security hardening, site settings, shortcodes, and utility features for Cotlas client sites.
- * Version:     3.1.10
+ * Version:     3.1.11
  * Author:      Vinay Shukla
  * Author URI:  https://cotlas.net
  * License:     Proprietary
@@ -12,6 +12,10 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+if ( ! defined( 'COTLAS_ADMIN_VERSION' ) ) {
+	define( 'COTLAS_ADMIN_VERSION', '3.1.11' );
+}
 
 /**
  * Whether GeneratePress is the active theme (directly or as a parent theme).
@@ -148,6 +152,7 @@ function cotlas_admin_activate_seed_toggle_defaults() {
 
 		// Security hardening toggles.
 		'cotlas_sec_account_lockout'                   => 0,
+		'cotlas_sec_lockout_lock_ip'                   => 0,
 		'cotlas_sec_user_enumeration'                  => 0,
 		'cotlas_sec_login_redirect'                    => 0,
 		'cotlas_sec_rightclick_guard'                  => 0,
@@ -241,6 +246,12 @@ function cotlas_admin_activate_seed_toggle_defaults() {
 			add_option( $option_key, absint( $default_value ) );
 		}
 	}
+
+	// Login protection numeric defaults.
+	add_option( 'cotlas_sec_lockout_max_attempts', 5 );
+	add_option( 'cotlas_sec_lockout_duration_minutes', 15 );
+	add_option( 'cotlas_sec_session_lifetime_hours', 8 );
+	add_option( 'cotlas_sec_session_idle_minutes', 30 );
 
 	// String defaults (not toggles).
 	add_option( 'math_captcha_difficulty', 'easy' );

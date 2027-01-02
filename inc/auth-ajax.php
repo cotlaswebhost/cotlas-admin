@@ -44,26 +44,108 @@ function cotlas_auth_get_client_ip() {
 }
 
 /**
- * Rate-limit check: returns true if the request is within limits, false if exceeded.
+ * Whether login attempts should follow the Account Lockout settings.
  *
- * Uses a WP transient per (action, IP) pair.
- * Window: 10 minutes.  Threshold: cotlas_auth_rate_limit option (default 5).
- *
- * @param string $action  Logical name, e.g. 'login', 'register', 'forgot'.
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
  * @return bool
  */
-function cotlas_auth_check_rate_limit( $action ) {
-    $limit = max( 1, (int) get_option( 'cotlas_auth_rate_limit', 5 ) );
-    $ip    = cotlas_auth_get_client_ip();
-    $key   = 'cotlas_rl_' . md5( $action . $ip );
-    $count = (int) get_transient( $key );
+function cotlas_auth_rate_limit_uses_lockout_settings( $action ) {
+    return 'login' === $action
+        && get_option( 'cotlas_sec_account_lockout' )
+        && function_exists( 'cotlas_lockout_max_attempts' );
+}
 
-    if ( $count >= $limit ) {
-        return false;
+/**
+ * Rate-limit threshold for an action.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ * @return int
+ */
+function cotlas_auth_rate_limit_limit( $action ) {
+    if ( cotlas_auth_rate_limit_uses_lockout_settings( $action ) ) {
+        return max( 1, cotlas_lockout_max_attempts() );
     }
+    return max( 1, (int) get_option( 'cotlas_auth_rate_limit', 5 ) );
+}
 
-    set_transient( $key, $count + 1, 10 * MINUTE_IN_SECONDS );
-    return true;
+/**
+ * Rate-limit window in seconds.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ * @return int
+ */
+function cotlas_auth_rate_limit_window( $action = '' ) {
+    if ( cotlas_auth_rate_limit_uses_lockout_settings( $action ) && function_exists( 'cotlas_lockout_window_seconds' ) ) {
+        return cotlas_lockout_window_seconds();
+    }
+    return 10 * MINUTE_IN_SECONDS;
+}
+
+/**
+ * Rate-limit transient key for an action + client IP (+ account for logins).
+ *
+ * Scoping login limits per account prevents one user's failed attempts from
+ * locking out every other account sharing the same IP.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ * @return string
+ */
+function cotlas_auth_rate_limit_key( $action ) {
+    $suffix = '';
+    if ( 'login' === $action ) {
+        $account = isset( $_POST['log'] ) ? strtolower( trim( sanitize_text_field( wp_unslash( $_POST['log'] ) ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        if ( $account !== '' ) {
+            $suffix = '|' . $account;
+        }
+    }
+    return 'cotlas_rl_' . md5( $action . '|' . cotlas_auth_get_client_ip() . $suffix );
+}
+
+/**
+ * Rate-limit exceeded message.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ * @return string
+ */
+function cotlas_auth_rate_limit_message( $action = '' ) {
+    $minutes = max( 1, (int) round( cotlas_auth_rate_limit_window( $action ) / MINUTE_IN_SECONDS ) );
+    return sprintf(
+        /* translators: %d: number of minutes. */
+        __( 'Too many attempts. Please wait %d minutes and try again.', 'cotlas-admin' ),
+        $minutes
+    );
+}
+
+/**
+ * Whether the action has already hit its rate limit.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ * @return bool
+ */
+function cotlas_auth_is_rate_limited( $action ) {
+    $limit = cotlas_auth_rate_limit_limit( $action );
+    $count = (int) get_transient( cotlas_auth_rate_limit_key( $action ) );
+    return $count >= $limit;
+}
+
+/**
+ * Record a single failed attempt against the rate limit.
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ */
+function cotlas_auth_record_rate_limit_attempt( $action ) {
+    $key   = cotlas_auth_rate_limit_key( $action );
+    $count = (int) get_transient( $key );
+    set_transient( $key, $count + 1, cotlas_auth_rate_limit_window( $action ) );
+}
+
+/**
+ * Clear the rate limit for an action (e.g. after a successful login).
+ *
+ * @param string $action Logical name, e.g. 'login', 'register', 'forgot'.
+ */
+function cotlas_auth_clear_rate_limit( $action ) {
+    delete_transient( cotlas_auth_rate_limit_key( $action ) );
 }
 
 /**
@@ -72,8 +154,9 @@ function cotlas_auth_check_rate_limit( $action ) {
  *
  * @param string $action            Rate-limit action key.
  * @param bool   $check_challenge   Whether to verify the active challenge.
+ * @param bool   $count_attempt     Whether this request should increment the rate-limit counter.
  */
-function cotlas_auth_run_guards( $action, $check_challenge = false ) {
+function cotlas_auth_run_guards( $action, $check_challenge = false, $count_attempt = true ) {
     // 1. Nonce
     $nonce = isset( $_POST['cotlas_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['cotlas_nonce'] ) ) : ''; // phpcs:ignore
     if ( ! wp_verify_nonce( $nonce, 'cotlas_auth_nonce' ) ) {
@@ -82,16 +165,18 @@ function cotlas_auth_run_guards( $action, $check_challenge = false ) {
 
     // 2. Honeypot
     if ( get_option( 'cotlas_auth_honeypot', 0 ) ) {
-        $hp = isset( $_POST['cc-city'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['cc-city'] ) ) ) : ''; // phpcs:ignore
+        $field = cotlas_honeypot_field_name();
+        $hp    = isset( $_POST[ $field ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) ) : ''; // phpcs:ignore
         if ( $hp !== '' ) {
             // Silently succeed from the bot's perspective (do not reveal the mechanism)
             wp_send_json_success( [ 'message' => __( 'Done.', 'cotlas-admin' ) ] );
         }
     }
 
-    // 3. Rate limit
-    if ( ! cotlas_auth_check_rate_limit( $action ) ) {
-        wp_send_json_error( [ 'message' => __( 'Too many attempts. Please wait 10 minutes and try again.', 'cotlas-admin' ) ] );
+    // 3. Rate limit check (increment only after the guards below pass so
+    //    CAPTCHA verification failures never consume the allowance).
+    if ( cotlas_auth_is_rate_limited( $action ) ) {
+        wp_send_json_error( [ 'message' => cotlas_auth_rate_limit_message( $action ) ] );
     }
 
     // 4. CAPTCHA challenge
@@ -102,6 +187,11 @@ function cotlas_auth_run_guards( $action, $check_challenge = false ) {
             wp_send_json_error( [ 'message' => wp_strip_all_tags( $result->get_error_message() ) ] );
         }
     }
+
+    // 5. Record this attempt for flows that do not track failures themselves.
+    if ( $count_attempt ) {
+        cotlas_auth_record_rate_limit_attempt( $action );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -111,7 +201,9 @@ add_action( 'wp_ajax_nopriv_cotlas_login', 'cotlas_ajax_login' );
 
 function cotlas_ajax_login() {
     $use_challenge = (bool) cotlas_challenge_provider_for_form( 'cotlas_login' );
-    cotlas_auth_run_guards( 'login', $use_challenge );
+    // Login attempts only increment the rate limit after an actual credential
+    // failure, so successful logins and CAPTCHA errors never lock users out.
+    cotlas_auth_run_guards( 'login', $use_challenge, false );
 
     $username = isset( $_POST['log'] ) ? sanitize_text_field( wp_unslash( $_POST['log'] ) ) : ''; // phpcs:ignore
     // Passwords may contain any character; wp_unslash is sufficient before passing to wp_signon.
@@ -132,9 +224,24 @@ function cotlas_ajax_login() {
     );
 
     if ( is_wp_error( $user ) ) {
+        $count_failure = true;
+        if ( function_exists( 'cotlas_lockout_error_counts_as_failure' ) ) {
+            $count_failure = cotlas_lockout_error_counts_as_failure( $user );
+        }
+        if ( $count_failure ) {
+            cotlas_auth_record_rate_limit_attempt( 'login' );
+        }
+
+        // Surface the lockout message so users understand the temporary block.
+        if ( $user->get_error_code() === 'cotlas_account_locked' ) {
+            wp_send_json_error( [ 'message' => $user->get_error_message() ] );
+        }
+
         // Return a generic message to prevent username enumeration
         wp_send_json_error( [ 'message' => __( 'Incorrect username or password.', 'cotlas-admin' ) ] );
     }
+
+    cotlas_auth_clear_rate_limit( 'login' );
 
     $requested  = isset( $_POST['cotlas_redirect'] ) ? esc_url_raw( wp_unslash( $_POST['cotlas_redirect'] ) ) : ''; // phpcs:ignore
     $redirect   = cotlas_auth_get_redirect_url( $user, $requested );

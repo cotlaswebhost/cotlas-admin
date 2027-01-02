@@ -2,7 +2,7 @@
 
 A WordPress plugin providing core admin customizations, security hardening, site settings, shortcodes, and utility features for Cotlas client sites.
 
-- **Version:** 3.1.10
+- **Version:** 3.1.11
 
 - **Author:** [Vinay Shukla](https://cotlas.net)
 - **License:** Proprietary
@@ -154,3 +154,20 @@ This plugin supports automatic updates via GitHub releases. Updates are fetched 
 - Improved: Contact Form admin tab now auto-fills empty option fields with defaults and the save button sits below the collection section.
 - Improved: Admin Tools gained "Contact Form" and "SMTP Settings" tabs (before Whitelabel) plus a "Starter Sites" tab.
 - Improved: Default Site Setup notice removed from the dashboard; welcome notice retained.
+
+### 3.1.11
+
+- Fixed: **Account Lockout** no longer counts CAPTCHA/Turnstile/reCAPTCHA/hCaptcha/Math CAPTCHA verification failures as failed login attempts. Only real credential failures increment the lockout counter, so users with valid credentials are no longer locked out when a challenge script fails to load or a challenge is missed.
+- Fixed: **Account Lockout** now only locks the account by default; IP locking is optional via a new setting and no longer affects every user sharing a proxy/NAT IP unless explicitly enabled.
+- Fixed: **Session Timeout** is now driven by configurable settings instead of hardcoded constants.
+- New: **Account Lockout settings** under Site Security → Login Protection: Max Failed Attempts (default 5), Lockout Duration in minutes (default 15), and an optional "Also Lock Client IP" toggle (default off).
+- New: **Session Timeout settings** under Site Security → Login Protection: Session Lifetime in hours (default 8) and Idle Timeout in minutes (default 30).
+- New: Lockout messages now reflect the configured duration.
+- Fixed: **User Enumeration Prevention** now preserves lockout and CAPTCHA error messages (and other unrelated login notices) instead of replacing them with "Invalid login credentials", while still hiding username/password errors.
+- Fixed: **Custom auth rate limiting** now only counts failed credential attempts, resets on successful login, never counts CAPTCHA failures, and follows the Account Lockout attempt/duration settings when Account Lockout is enabled.
+- Fixed: **reCAPTCHA v3** fail-open behavior when the secret key is missing (matching Turnstile/hCaptcha), no longer binds only on `DOMContentLoaded` (works when scripts load late/deferred on mobile), retries loading the script if it failed, shows a clear message instead of submitting without a token, and always generates a fresh token on submit.
+- Fixed: **Turnstile & hCaptcha** now render explicitly via their JS APIs with retry handling, avoiding unrendered widgets when optimisation plugins defer/delay scripts. Challenge scripts also carry attributes to prevent common JS optimisation plugins from deferring/delaying them.
+- Fixed: Custom auth and comment forms now reset Turnstile/hCaptcha widgets correctly after a failed attempt (using the stored widget ID) so tokens are not reused; hCaptcha reset added.
+- Fixed: **Honeypot** field renamed to a non-autofill name so mobile browser address/password autofill cannot trigger a false positive; WP-login honeypot no longer runs on AJAX requests.
+- Fixed: Comment reply clones now remove stale Turnstile/hCaptcha responses and render fresh challenge widgets.
+- Changed: Plugin version bumped to 3.1.11 and `COTLAS_ADMIN_VERSION` constant added for exports.
